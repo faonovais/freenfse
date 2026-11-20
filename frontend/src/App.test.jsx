@@ -165,15 +165,20 @@ describe('layout e empresa ativa por aba', () => {
     expect(obterEmpresaAtiva()).toBe(1)
   })
 
-  it('mostra o perfil e as permissões da empresa ativa e atualiza ao trocar', async () => {
+  it('oculta a lista de permissões na tela inicial e atualiza a empresa ativa ao trocar', async () => {
     montarApp({ rotasApi: rotasAutenticado() })
-    const permissoes = await screen.findByRole('list', { name: 'Permissões' })
-    expect(within(permissoes).getByText('nfse.emitir')).toBeInTheDocument()
+    await screen.findByLabelText('Empresa em operação')
+    expect(screen.queryByRole('list', { name: 'Permissões' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Suas permissões nesta empresa')).not.toBeInTheDocument()
+    expect(screen.queryByText('nfse.emitir')).not.toBeInTheDocument()
 
     await trocarEmpresaPara('Empresa Beta')
 
-    await waitFor(() => expect(screen.queryByText('nfse.emitir')).not.toBeInTheDocument())
-    expect(screen.getByText('nfse.consultar')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByLabelText('Empresa em operação')).toHaveTextContent('Empresa Beta'),
+    )
+    expect(screen.queryByRole('list', { name: 'Permissões' })).not.toBeInTheDocument()
+    expect(screen.queryByText('nfse.consultar')).not.toBeInTheDocument()
   })
 
   it('exibe o emblema de produção restrita conforme o ambiente da empresa ativa', async () => {
@@ -665,7 +670,8 @@ describe('dashboard inicial', () => {
       }),
     })
 
-    await screen.findByRole('list', { name: 'Permissões' })
+    await screen.findByLabelText('Empresa em operação')
+    expect(screen.queryByRole('list', { name: 'Permissões' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Resumo dos últimos 30 dias' })).not.toBeInTheDocument()
     expect(screen.queryByText('Consultoria Fiscal')).not.toBeInTheDocument()
   })
