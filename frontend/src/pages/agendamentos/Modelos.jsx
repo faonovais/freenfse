@@ -84,38 +84,46 @@ export default function Modelos() {
         <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">Nenhum modelo cadastrado ainda.</p>
       ) : (
         <ul aria-label="Modelos" className="mt-4 space-y-2">
-          {lista.map((modelo) => (
-            <li key={modelo.id} className="rounded border border-gray-200 bg-white p-3 text-sm dark:border-gray-800 dark:bg-gray-900">
-              <p className="flex flex-wrap items-center gap-2">
-                <strong className="text-base text-gray-900 dark:text-gray-100">{modelo.nome}</strong>
-                <Selo tipo={modelo.ativo ? 'ok' : 'neutro'}>{modelo.ativo ? 'Ativo' : 'Inativo'}</Selo>
-                {modelo.agendamentos_em_uso > 0 && (
-                  <Selo>
-                    {modelo.agendamentos_em_uso} agendamento(s) usando
-                  </Selo>
+          {lista.map((modelo) => {
+            const possuiValor = modelo.tem_valor ?? Boolean(modelo.valores?.servico)
+            return (
+              <li key={modelo.id} className="rounded border border-gray-200 bg-white p-3 text-sm dark:border-gray-800 dark:bg-gray-900">
+                <p className="flex flex-wrap items-center gap-2">
+                  <strong className="text-base text-gray-900 dark:text-gray-100">{modelo.nome}</strong>
+                  <Selo tipo={modelo.ativo ? 'ok' : 'neutro'}>{modelo.ativo ? 'Ativo' : 'Inativo'}</Selo>
+                  {modelo.agendamentos_em_uso > 0 && (
+                    <Selo>
+                      {modelo.agendamentos_em_uso} agendamento(s) usando
+                    </Selo>
+                  )}
+                </p>
+                <p className="mt-1 text-gray-600 dark:text-gray-400">
+                  {modelo.tomador_nome || 'Sem tomador'} · {modelo.servico_nome || 'Sem serviço'} ·{' '}
+                  {possuiValor ? dinheiro(modelo.valores?.servico) : 'Valor opcional (definido na nota)'}
+                </p>
+                {Object.keys(modelo.problemas).length > 0 && (
+                  <Aviso tipo="atencao" className="mt-2">
+                    Este modelo não conseguiria gerar um rascunho hoje: {Object.values(modelo.problemas).join(' ')}
+                  </Aviso>
                 )}
-              </p>
-              <p className="mt-1 text-gray-600 dark:text-gray-400">
-                {modelo.tomador_nome || 'Sem tomador'} · {modelo.servico_nome || 'Sem serviço'} ·{' '}
-                {dinheiro(modelo.valores?.servico)}
-              </p>
-              {Object.keys(modelo.problemas).length > 0 && (
-                <Aviso tipo="atencao" className="mt-2">
-                  Este modelo não conseguiria gerar um rascunho hoje: {Object.values(modelo.problemas).join(' ')}
-                </Aviso>
-              )}
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Link className="botao-leve" to={`/agendamentos/modelos/${modelo.id}`}>
-                  {podeEditar ? 'Editar' : 'Ver'}
-                </Link>
-                {podeEmitir && modelo.ativo && (
-                  <button type="button" className="botao-leve" onClick={() => gerar(modelo)}>
-                    Gerar rascunho agora
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Link className="botao-leve" to={`/agendamentos/modelos/${modelo.id}`}>
+                    {podeEditar ? 'Editar' : 'Ver'}
+                  </Link>
+                  {podeEmitir && modelo.ativo && (
+                    <Link className="botao-leve" to={`/fiscal/notas/nova?modelo=${modelo.id}`}>
+                      Usar em nova nota
+                    </Link>
+                  )}
+                  {podeEmitir && modelo.ativo && possuiValor && (
+                    <button type="button" className="botao-leve" onClick={() => gerar(modelo)}>
+                      Gerar rascunho agora
+                    </button>
+                  )}
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>

@@ -235,6 +235,36 @@ def test_gerar_rascunho_de_modelo_invalido_explica(emissor, empresa_pronta, mode
     )
 
 
+def test_modelo_ativo_sem_valor_aceito_na_api_e_bloqueado_no_agendamento(
+    emissor, usuario, dados_do_modelo
+):
+    sem_valor = {**dados_do_modelo, "nome": "Modelo sem valor", "valores": {"servico": None}}
+    criado = emissor.post(MODELOS, sem_valor)
+    assert criado.status_code == 201, criado.json()
+    corpo = criado.json()
+    assert corpo["tem_valor"] is False and corpo["problemas"] == {}
+
+    previa = emissor.post(f"{MODELOS}{corpo['id']}/previa/").json()
+    assert previa["ok"] is True and previa["sem_valor"] is True and previa["totais"] is None
+
+    gerado = emissor.post(f"{MODELOS}{corpo['id']}/gerar-rascunho/")
+    assert gerado.status_code == 400 and "valores.servico" in gerado.json()["erros"]
+
+    opcoes = emissor.get(OPCOES).json()
+    assert any(m["id"] == corpo["id"] and m["tem_valor"] is False for m in opcoes["modelos"])
+
+    agendamento = emissor.post(AGENDAMENTOS, dados_do_agendamento(corpo, usuario))
+    assert agendamento.status_code == 400 and "modelo" in agendamento.json()
+
+    # Se um modelo perde o valor depois, reativar um agendamento suspenso também recusa.
+    com_valor = emissor.post(MODELOS, {**dados_do_modelo, "nome": "Com valor"}).json()
+    agendado = emissor.post(AGENDAMENTOS, dados_do_agendamento(com_valor, usuario)).json()
+    emissor.post(f"{AGENDAMENTOS}{agendado['id']}/suspender/", {"motivo": "pausa"})
+    emissor.patch(f"{MODELOS}{com_valor['id']}/", {"valores": {"servico": None}})
+    reativar = emissor.post(f"{AGENDAMENTOS}{agendado['id']}/reativar/")
+    assert reativar.status_code == 400 and "modelo" in reativar.json()
+
+
 # -- agendamentos --------------------------------------------------------------------------
 
 

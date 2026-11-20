@@ -61,7 +61,9 @@ class ModeloViewSet(viewsets.GenericViewSet):
 
     def _saida(self, modelo):
         problemas = (
-            modelos.erros_de_preparo(modelo, hoje=timezone.localdate()) if modelo.ativo else {}
+            modelos.erros_de_preparo(modelo, hoje=timezone.localdate(), exigir_valor=False)
+            if modelo.ativo
+            else {}
         )
         em_uso = agenda.agendamentos_do_modelo(modelo).count()
         return s.modelo_saida(modelo, problemas=problemas, em_uso=em_uso)
@@ -108,22 +110,14 @@ class ModeloViewSet(viewsets.GenericViewSet):
         entrada.is_valid(raise_exception=True)
         return self._salvar(request, self.get_object(), entrada.validated_data, criando=False)
 
-    @action(detail=True, methods=["post"])
-    def previa(self, request, pk=None):
-        """Mostra como ficaria um rascunho gerado hoje com este modelo (sem gravar)."""
-        modelo, hoje = self.get_object(), timezone.localdate()
-        try:
-            preparo = servico_nfse.preparar(
-                modelos.dados_do_rascunho(modelo, data_execucao=hoje), hoje=hoje
-            )
-        except ErroDeNota as erro:
-            return Response({"ok": False, "erros": erro.erros})
+    def _resposta_previa(self, preparo, *, sem_valor=False):
         return Response(
             {
                 "ok": True,
+                "sem_valor": sem_valor,
                 "competencia": preparo.competencia,
                 "tomador": preparo.pessoa.nome,
-                "totais": preparo.totais,
+                "totais": None if sem_valor else preparo.totais,
                 "avisos": preparo.avisos,
                 "informacoes_complementares": preparo.complementos["informacoes_complementares"],
                 # O IBS/CBS como iria na DPS, com a origem de cada campo (nota, modelo ou empresa).
@@ -132,6 +126,29 @@ class ModeloViewSet(viewsets.GenericViewSet):
                 "local_prestacao": preparo.complementos["local_prestacao"],
             }
         )
+
+    @action(detail=True, methods=["post"])
+    def previa(self, request, pk=None):
+        """Mostra como ficaria um rascunho gerado hoje com este modelo (sem gravar)."""
+        modelo, hoje = self.get_object(), timezone.localdate()
+        if not modelos.tem_valor(modelo):
+            erros = modelos.erros_de_preparo(modelo, hoje=hoje, exigir_valor=False)
+            if erros:
+                return Response({"ok": False, "erros": erros})
+            dados = modelos.dados_do_rascunho(modelo, data_execucao=hoje)
+            dados["valores"] = {"servico": "1.00"}
+            try:
+                preparo = servico_nfse.preparar(dados, hoje=hoje)
+            except ErroDeNota as erro:
+                return Response({"ok": False, "erros": erro.erros})
+            return self._resposta_previa(preparo, sem_valor=True)
+        try:
+            preparo = servico_nfse.preparar(
+                modelos.dados_do_rascunho(modelo, data_execucao=hoje), hoje=hoje
+            )
+        except ErroDeNota as erro:
+            return Response({"ok": False, "erros": erro.erros})
+        return self._resposta_previa(preparo)
 
     @action(detail=True, methods=["post"], url_path="gerar-rascunho")
     def gerar_rascunho(self, request, pk=None):
@@ -371,7 +388,8 @@ class OpcoesView(APIView):
                 # Padrão do município da prestação: o do emissor, de agora.
                 "municipio_prestacao_padrao": ParametrosFiscais.obter().codigo_municipio_emissor,
                 "modelos": [
-                    {"id": m.pk, "nome": m.nome} for m in ModeloNfse.objects.filter(ativo=True)
+                    {"id": m.pk, "nome": m.nome, "tem_valor": modelos.tem_valor(m)}
+                    for m in ModeloNfse.objects.filter(ativo=True)
                 ],
                 "responsaveis": responsaveis,
                 "tolerancia_horas": agenda.tolerancia().total_seconds() // 3600,

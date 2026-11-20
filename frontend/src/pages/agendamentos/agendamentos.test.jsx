@@ -192,6 +192,20 @@ describe('Modelos de NFS-e', () => {
 
     expect(await screen.findByText('O serviço não tem versão vigente em 11/2026.')).toBeInTheDocument()
   })
+
+  it('modelo sem valor exibe aviso de valor opcional, oculta gerar rascunho e oferece usar em nova nota', async () => {
+    const semValor = { ...MODELO, id: 2, nome: 'Escopo variável', valores: {}, tem_valor: false }
+    abrir('/agendamentos/modelos', {
+      [`GET ${B}/modelos/`]: { status: 200, dados: [semValor] },
+    })
+
+    expect(await screen.findByText(/Valor opcional \(definido na nota\)/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gerar rascunho agora' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Usar em nova nota' })).toHaveAttribute(
+      'href',
+      '/fiscal/notas/nova?modelo=2',
+    )
+  })
 })
 
 describe('Formulário do modelo', () => {
@@ -221,6 +235,22 @@ describe('Formulário do modelo', () => {
       valores: { servico: '1500.00', desconto_incondicionado: null, deducao_percentual: null },
       email_envio_automatico: null, email_anexar_pdf: null, email_copias_fixas: null,
     }) // prettier-ignore
+  })
+
+  it('cria um modelo sem valor informado enviando servico nulo', async () => {
+    const { chamadas } = abrir('/agendamentos/modelos/novo', {
+      [`POST ${B}/modelos/`]: { status: 201, dados: { ...MODELO, valores: {}, tem_valor: false } },
+      [`GET ${B}/modelos/`]: { status: 200, dados: [] },
+    })
+
+    fireEvent.change(await screen.findByLabelText('Nome do modelo'), { target: { value: 'Consultoria sob demanda' } })
+    await escolher('Tomador', 'TOMADOR FICTICIO')
+    await escolher('Serviço', 'Consultoria')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
+
+    expect(await screen.findByRole('heading', { name: 'Modelos de NFS-e' })).toBeInTheDocument()
+    const corpo = corpoDe(chamadas, 'POST', `${B}/modelos/`)
+    expect(corpo.valores.servico).toBeNull()
   })
 
   describe('destinatário do modelo (issue #33): vazio = cada nota escolhe o seu', () => {
@@ -353,6 +383,29 @@ describe('Formulário do modelo', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Conferir como ficaria hoje' }))
 
     expect(await screen.findByText(/falharia: Sem versão vigente\./)).toBeInTheDocument()
+  })
+
+  it('exibe prévia sem totais quando o modelo não define valor', async () => {
+    abrir('/agendamentos/modelos/1', {
+      [`GET ${B}/modelos/1/`]: { status: 200, dados: { ...MODELO, valores: {}, tem_valor: false } },
+      [`POST ${B}/modelos/1/previa/`]: {
+        status: 200,
+        dados: {
+          ok: true,
+          sem_valor: true,
+          competencia: '2026-11-01',
+          tomador: 'TOMADOR FICTICIO LTDA',
+          totais: null,
+          avisos: [],
+          informacoes_complementares: 'Referente a 11/2026.',
+        },
+      },
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Conferir como ficaria hoje' }))
+
+    const previa = await screen.findByRole('region', { name: 'Como ficaria o rascunho' })
+    expect(within(previa).getByText(/Opcional — informado ao criar a nota fiscal/)).toBeInTheDocument()
   })
 
   it('insere a variável escolhida no texto da nota', async () => {

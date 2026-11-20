@@ -77,13 +77,8 @@ def _percentual(servico, campo):
     return Decimal(str(valor)) if valor not in (None, "") else Decimal("0")
 
 
-def calcular(valores, servico):
-    """Calcula os totais a partir dos `valores` informados e do snapshot do `servico`.
-
-    Levanta `ErroDeValores` com uma mensagem por campo.
-    """
-    erros = {}
-    bruto = decimal_ou_none(valores.get("servico"), "servico", erros, obrigatorio=True)
+def _ler_complementares(valores, erros):
+    """Lê descontos e deduções opcionais do dicionário `valores`, acumulando erros."""
     incondicionado = decimal_ou_none(
         valores.get("desconto_incondicionado"), "desconto_incondicionado", erros
     ) or Decimal("0")
@@ -94,6 +89,26 @@ def calcular(valores, servico):
     deducao_pct = decimal_ou_none(valores.get("deducao_percentual"), "deducao_percentual", erros)
     if deducao_valor is not None and deducao_pct is not None:
         erros["deducao_valor"] = "Informe a dedução em valor ou em percentual, não nos dois."
+    if deducao_pct is not None and deducao_pct > CEM:
+        erros["deducao_percentual"] = "O percentual de dedução não pode passar de 100%."
+    return incondicionado, condicionado, deducao_valor, deducao_pct
+
+
+def validar_complementares_sem_valor(valores):
+    """Valida descontos e deduções quando o modelo ainda não define `valores['servico']`."""
+    erros = {}
+    _ler_complementares(valores or {}, erros)
+    return erros
+
+
+def calcular(valores, servico):
+    """Calcula os totais a partir dos `valores` informados e do snapshot do `servico`.
+
+    Levanta `ErroDeValores` com uma mensagem por campo.
+    """
+    erros = {}
+    bruto = decimal_ou_none(valores.get("servico"), "servico", erros, obrigatorio=True)
+    incondicionado, condicionado, deducao_valor, deducao_pct = _ler_complementares(valores, erros)
     if bruto is not None and bruto <= 0:
         erros["servico"] = "O valor do serviço deve ser maior que zero."
     if erros:
@@ -105,8 +120,6 @@ def calcular(valores, servico):
         erros["desconto_condicionado"] = "O desconto não pode ser maior que o valor do serviço."
     apos_desconto = bruto - incondicionado
     if deducao_pct is not None:
-        if deducao_pct > CEM:
-            erros["deducao_percentual"] = "O percentual de dedução não pode passar de 100%."
         deducao = arredondar(apos_desconto * deducao_pct / CEM)
     else:
         deducao = deducao_valor or Decimal("0")

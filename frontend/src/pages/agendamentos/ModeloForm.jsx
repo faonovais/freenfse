@@ -100,7 +100,7 @@ function corpoDe(f) {
     tomador: f.tomador,
     servico: f.servico,
     valores: {
-      servico: f.valor,
+      servico: numero(f.valor),
       desconto_incondicionado: numero(f.desconto_incondicionado),
       desconto_condicionado: numero(f.desconto_condicionado),
       deducao_valor: numero(f.deducao_valor),
@@ -143,9 +143,15 @@ function Previa({ previa }) {
             <dd><NomeDoMunicipio codigo={previa.local_prestacao.codigo} /> ({previa.local_prestacao.origem === 'modelo' ? 'do modelo' : 'padrão: município do emissor'})</dd>
           </p>
         )}
-        <p className="flex justify-between gap-4"><dt>Valor do serviço</dt><dd>{dinheiro(previa.totais.valor_servico)}</dd></p>
-        <p className="flex justify-between gap-4"><dt>ISS</dt><dd>{dinheiro(previa.totais.valor_iss)}</dd></p>
-        <p className="flex justify-between gap-4"><dt>Valor líquido</dt><dd><strong>{dinheiro(previa.totais.valor_liquido)}</strong></dd></p>
+        {previa.totais ? (
+          <>
+            <p className="flex justify-between gap-4"><dt>Valor do serviço</dt><dd>{dinheiro(previa.totais.valor_servico)}</dd></p>
+            <p className="flex justify-between gap-4"><dt>ISS</dt><dd>{dinheiro(previa.totais.valor_iss)}</dd></p>
+            <p className="flex justify-between gap-4"><dt>Valor líquido</dt><dd><strong>{dinheiro(previa.totais.valor_liquido)}</strong></dd></p>
+          </>
+        ) : (
+          <p className="flex justify-between gap-4"><dt>Valor do serviço</dt><dd>Opcional — informado ao criar a nota fiscal</dd></p>
+        )}
         {previa.ibs_cbs && (
           <p className="flex justify-between gap-4">
             <dt>IBS/CBS na DPS</dt>
@@ -330,7 +336,7 @@ export default function ModeloForm() {
               value={f.valor}
               onChange={mudar('valor')}
               erro={erroValor}
-              dica="O valor pode ser corrigido no rascunho antes de aprovar (não há reajuste automático)."
+              dica="Opcional: deixe em branco para informar o valor ao usar este modelo em uma nota. (Para agendamentos automáticos, o valor é obrigatório.)"
             />
             <CampoSelecao
               rotulo="Competência do rascunho"

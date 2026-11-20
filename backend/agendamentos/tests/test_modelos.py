@@ -288,13 +288,26 @@ def test_modelo_ativo_valido_nao_tem_erros(empresa_pronta):
         ({"email_copias_fixas": ["isto-nao-e-email"]}, "email_copias_fixas"),
         ({"nome": "   "}, "nome"),
         ({"valores": {"servico": "0"}}, "valores.servico"),
-        ({"valores": {}}, "valores.servico"),
+        ({"valores": {"servico": "-10.00"}}, "valores.servico"),
+        ({"valores": {"deducao_percentual": "120"}}, "valores.deducao_percentual"),
     ],
 )
 def test_modelo_invalido_aponta_o_campo(empresa_pronta, campos, campo):
     modelo = criar_modelo(**campos)
 
     assert campo in modelos.validar_modelo(modelo, hoje=EXECUCAO)
+
+
+def test_modelo_ativo_sem_valor_e_valido_mas_nao_gera_rascunho_sozinho(empresa_pronta, responsavel):
+    modelo = criar_modelo(valores={})
+
+    assert modelos.tem_valor(modelo) is False
+    assert modelos.validar_modelo(modelo, hoje=EXECUCAO) == {}
+
+    with pytest.raises(ErroDeNota) as erro:
+        modelos.gerar_rascunho(modelo, usuario=responsavel, data_execucao=EXECUCAO)
+    assert "valores.servico" in erro.value.erros
+    assert Nfse.objects.count() == 0
 
 
 def test_modelo_inativo_pode_ficar_incompleto(empresa_pronta):
