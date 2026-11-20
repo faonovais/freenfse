@@ -859,6 +859,24 @@ describe('Emissão guiada', () => {
       criarUrl.mockRestore()
     }
   })
+
+  it('preenche ,00 automaticamente nos valores e no percentual do Simples Nacional mantendo placeholder 0,00', async () => {
+    abrir('/fiscal/notas/nova', rotas())
+
+    const valorCampo = await screen.findByLabelText('Valor do serviço (R$)')
+    const descontoCampo = screen.getByLabelText('Desconto incondicionado (R$)')
+    const simplesCampo = screen.getByLabelText('Percentual aproximado de tributos — Simples Nacional (%)')
+
+    expect(valorCampo).toHaveAttribute('placeholder', '0,00')
+    expect(descontoCampo).toHaveAttribute('placeholder', '0,00')
+    expect(simplesCampo).toHaveAttribute('placeholder', '0,00')
+
+    fireEvent.change(valorCampo, { target: { value: '1500' } })
+    fireEvent.change(simplesCampo, { target: { value: '6' } })
+
+    expect(valorCampo).toHaveValue('1.500,00')
+    expect(simplesCampo).toHaveValue('6,00')
+  })
 })
 
 describe('Detalhe da nota', () => {

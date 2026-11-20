@@ -5,6 +5,7 @@ import { pessoas as apiPessoas, servicos as apiServicos } from '../../api/cadast
 import Aviso from '../../components/Aviso.jsx'
 import BotaoAjuda from '../../components/BotaoAjuda.jsx'
 import Campo from '../../components/Campo.jsx'
+import CampoDecimal from '../../components/CampoDecimal.jsx'
 import CampoSelecao from '../../components/CampoSelecao.jsx'
 import NomeDoMunicipio from '../../components/NomeDoMunicipio.jsx'
 import SelectBusca from '../../components/SelectBusca.jsx'
@@ -15,11 +16,8 @@ import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarData } from '../../utils/formatar.js'
 import {
   apenasDigitos,
-  completarDecimal,
   desmascararDecimal,
   formatarDecimalParaEntrada,
-  mascararMoeda,
-  mascararPercentual,
 } from '../../utils/mascaras.js'
 import { dinheiro } from '../fiscal/situacoes.js'
 
@@ -253,10 +251,7 @@ export default function ModeloForm() {
   )
 
   const mudar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.value }))
-  const mudarMascarado = (campo, mascara) => (evento) =>
-    setF((atual) => ({ ...atual, [campo]: mascara(evento.target.value, atual[campo]) }))
-  const completarCampoDecimal = (campo) => () =>
-    setF((atual) => ({ ...atual, [campo]: completarDecimal(atual[campo]) }))
+  const alterarCampo = (campo) => (valor) => setF((atual) => ({ ...atual, [campo]: valor }))
   const marcar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.checked }))
 
   function inserirVariavel(nome) {
@@ -345,13 +340,11 @@ export default function ModeloForm() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Valor do serviço (R$)"
-              prefixo="R$"
-              inputMode="decimal"
               value={f.valor}
-              onChange={mudarMascarado('valor', mascararMoeda)}
-              onBlur={completarCampoDecimal('valor')}
+              aoMudar={alterarCampo('valor')}
               erro={erroValor}
               dica="Opcional: deixe em branco para informar o valor ao usar este modelo em uma nota. (Para agendamentos automáticos, o valor é obrigatório.)"
             />
@@ -371,40 +364,32 @@ export default function ModeloForm() {
           <details className="text-sm">
             <summary className="cursor-pointer">Descontos e deduções (opcional)</summary>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <Campo
+              <CampoDecimal
+                tipo="moeda"
                 rotulo="Desconto incondicionado (R$)"
-                prefixo="R$"
-                inputMode="decimal"
                 value={f.desconto_incondicionado}
-                onChange={mudarMascarado('desconto_incondicionado', mascararMoeda)}
-                onBlur={completarCampoDecimal('desconto_incondicionado')}
+                aoMudar={alterarCampo('desconto_incondicionado')}
                 erro={erros['valores.desconto_incondicionado']}
               />
-              <Campo
+              <CampoDecimal
+                tipo="moeda"
                 rotulo="Desconto condicionado (R$)"
-                prefixo="R$"
-                inputMode="decimal"
                 value={f.desconto_condicionado}
-                onChange={mudarMascarado('desconto_condicionado', mascararMoeda)}
-                onBlur={completarCampoDecimal('desconto_condicionado')}
+                aoMudar={alterarCampo('desconto_condicionado')}
                 erro={erros['valores.desconto_condicionado']}
               />
-              <Campo
+              <CampoDecimal
+                tipo="moeda"
                 rotulo="Dedução (R$)"
-                prefixo="R$"
-                inputMode="decimal"
                 value={f.deducao_valor}
-                onChange={mudarMascarado('deducao_valor', mascararMoeda)}
-                onBlur={completarCampoDecimal('deducao_valor')}
+                aoMudar={alterarCampo('deducao_valor')}
                 erro={erros['valores.deducao_valor']}
               />
-              <Campo
+              <CampoDecimal
+                tipo="percentual"
                 rotulo="Dedução (%)"
-                sufixo="%"
-                inputMode="decimal"
                 value={f.deducao_percentual}
-                onChange={mudarMascarado('deducao_percentual', mascararPercentual)}
-                onBlur={completarCampoDecimal('deducao_percentual')}
+                aoMudar={alterarCampo('deducao_percentual')}
                 erro={erros['valores.deducao_percentual']}
               />
             </div>
@@ -433,13 +418,11 @@ export default function ModeloForm() {
               ))}
             </ul>
           </div>
-          <Campo
+          <CampoDecimal
+            tipo="percentual"
             rotulo="Percentual total de tributos do Simples (%) — opcional"
-            sufixo="%"
-            inputMode="decimal"
             value={f.percentual_simples}
-            onChange={mudarMascarado('percentual_simples', mascararPercentual)}
-            onBlur={completarCampoDecimal('percentual_simples')}
+            aoMudar={alterarCampo('percentual_simples')}
             erro={erros.percentual_total_tributos_simples}
           />
 

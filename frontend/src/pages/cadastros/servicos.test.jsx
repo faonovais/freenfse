@@ -92,7 +92,7 @@ describe('Serviços', () => {
       cst_ibs_cbs: '000',
       c_class_trib: '000001',
       codigo_indicador_operacao: '100301',
-      aliquota_iss: '2.5',
+      aliquota_iss: '2.50',
       retencao_irrf: null,
       retencao_inss: null,
       vigencia_inicio: '2026-07-01',

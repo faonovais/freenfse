@@ -51,7 +51,7 @@ export default function ModalConfirmacao({
         aria-modal="true"
         aria-labelledby={idTitulo}
         aria-describedby={mensagem ? idMensagem : undefined}
-        className="w-full max-w-md rounded border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900"
+        className={`w-full ${textoAlternativo ? 'max-w-[38rem]' : 'max-w-md'} rounded border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900`}
       >
         <h2 id={idTitulo} className="text-lg text-gray-900 dark:text-gray-100">
           {titulo}
@@ -72,20 +72,20 @@ export default function ModalConfirmacao({
             />
           </label>
         )}
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <button ref={cancelarRef} type="button" className="botao-leve" onClick={aoCancelar}>
+        <div className="mt-6 flex flex-wrap justify-end gap-2 sm:flex-nowrap">
+          <button ref={cancelarRef} type="button" className="botao-leve whitespace-nowrap" onClick={aoCancelar}>
             {textoCancelar}
           </button>
           {textoAlternativo && (
             <button
               type="button"
-              className={varianteAlternativo === 'primario' ? 'botao' : 'botao-leve'}
+              className={`${varianteAlternativo === 'primario' ? 'botao' : 'botao-leve'} whitespace-nowrap`}
               onClick={aoAlternativo}
             >
               {textoAlternativo}
             </button>
           )}
-          <button type="button" className={classeConfirmar} disabled={!liberado} onClick={aoConfirmar}>
+          <button type="button" className={`${classeConfirmar} whitespace-nowrap`} disabled={!liberado} onClick={aoConfirmar}>
             {textoConfirmar}
           </button>
         </div>

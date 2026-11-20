@@ -1,11 +1,12 @@
 import { useId } from 'react'
 
 /** Campo de formulário com rótulo, afixos opcionais (`R$`, `%`) e mensagem ligada ao campo (acessível). */
-export default function Campo({ rotulo, erro, dica, prefixo, sufixo, className = '', ...propriedades }) {
+export default function Campo({ rotulo, erro, dica, prefixo, sufixo, inputRef, className = '', ...propriedades }) {
   const id = useId()
   const idMensagem = `${id}-mensagem`
   const entrada = (
     <input
+      ref={inputRef}
       id={id}
       className={`campo ${prefixo || sufixo ? 'min-w-0 flex-1' : 'mt-1'} ${className}`.trim()}
       aria-invalid={erro ? 'true' : undefined}

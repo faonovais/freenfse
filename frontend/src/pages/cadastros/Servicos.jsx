@@ -4,6 +4,7 @@ import Aviso from '../../components/Aviso.jsx'
 import BotaoAjuda from '../../components/BotaoAjuda.jsx'
 import CabecalhoColuna from '../../components/CabecalhoColuna.jsx'
 import Campo from '../../components/Campo.jsx'
+import CampoDecimal from '../../components/CampoDecimal.jsx'
 import CampoSelecao from '../../components/CampoSelecao.jsx'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
@@ -14,11 +15,9 @@ import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarData } from '../../utils/formatar.js'
 import {
   apenasDigitos,
-  completarDecimal,
   desmascararDecimal,
   formatarDecimalParaEntrada,
   mascararCodigoNacional,
-  mascararPercentual,
 } from '../../utils/mascaras.js'
 
 const SEM_FILTRO = {}
@@ -303,32 +302,20 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
           </BotaoAjuda>
         </legend>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Campo
+          <CampoDecimal
+            tipo="percentual"
             rotulo="Alíquota do ISS (%)"
-            inputMode="decimal"
-            sufixo="%"
             value={f.aliquota_iss}
-            onChange={(evento) =>
-              setF((atual) => ({ ...atual, aliquota_iss: mascararPercentual(evento.target.value, atual.aliquota_iss) }))
-            }
-            onBlur={() =>
-              setF((atual) => ({ ...atual, aliquota_iss: completarDecimal(atual.aliquota_iss) }))
-            }
+            aoMudar={(valor) => setF((atual) => ({ ...atual, aliquota_iss: valor }))}
             erro={erros.aliquota_iss}
           />
           {RETENCOES.map(([campo, rotulo]) => (
-            <Campo
+            <CampoDecimal
               key={campo}
+              tipo="percentual"
               rotulo={rotulo}
-              inputMode="decimal"
-              sufixo="%"
               value={f[campo]}
-              onChange={(evento) =>
-                setF((atual) => ({ ...atual, [campo]: mascararPercentual(evento.target.value, atual[campo]) }))
-              }
-              onBlur={() =>
-                setF((atual) => ({ ...atual, [campo]: completarDecimal(atual[campo]) }))
-              }
+              aoMudar={(valor) => setF((atual) => ({ ...atual, [campo]: valor }))}
               erro={erros[campo]}
             />
           ))}

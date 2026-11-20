@@ -129,6 +129,12 @@ describe('confirmar()', () => {
 
     fireEvent.click(screen.getByText('abrir'))
 
+    const dialogo = screen.getByRole('dialog')
+    expect(dialogo).toHaveClass('max-w-[38rem]')
+    expect(dialogo.querySelector('.sm\\:flex-nowrap')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Continuar editando' })).toHaveClass('whitespace-nowrap')
+    expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toHaveClass('whitespace-nowrap')
+    expect(screen.getByRole('button', { name: 'Sair sem salvar' })).toHaveClass('whitespace-nowrap')
     expect(screen.getByRole('button', { name: 'Continuar editando' })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
 

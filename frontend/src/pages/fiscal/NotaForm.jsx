@@ -6,6 +6,7 @@ import { notas } from '../../api/fiscal.js'
 import Aviso from '../../components/Aviso.jsx'
 import BotaoAjuda from '../../components/BotaoAjuda.jsx'
 import Campo from '../../components/Campo.jsx'
+import CampoDecimal from '../../components/CampoDecimal.jsx'
 import CampoSelecao from '../../components/CampoSelecao.jsx'
 import NomeDoMunicipio from '../../components/NomeDoMunicipio.jsx'
 import SelectBusca from '../../components/SelectBusca.jsx'
@@ -24,11 +25,8 @@ import {
 } from '../../utils/formatar.js'
 import {
   apenasDigitos,
-  completarDecimal,
   desmascararDecimal,
   formatarDecimalParaEntrada,
-  mascararMoeda,
-  mascararPercentual,
 } from '../../utils/mascaras.js'
 import { BloqueiosDeEmissao } from './Notas.jsx'
 import { AMBIENTES, dinheiro } from './situacoes.js'
@@ -436,12 +434,6 @@ export default function NotaForm() {
     setPrevia(null)
     setF((atual) => ({ ...atual, [campo]: evento.target.value }))
   }
-  const mudarMascarado = (campo, mascara) => (evento) => {
-    setPrevia(null)
-    setF((atual) => ({ ...atual, [campo]: mascara(evento.target.value, atual[campo]) }))
-  }
-  const completarCampoDecimal = (campo) => () =>
-    setF((atual) => ({ ...atual, [campo]: completarDecimal(atual[campo]) }))
   const escolher = (campo) => (valor) => {
     setPrevia(null)
     setF((atual) => ({ ...atual, [campo]: valor }))
@@ -639,50 +631,40 @@ export default function NotaForm() {
         <fieldset className="space-y-3">
           <legend className="text-sm">3. Valores</legend>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Valor do serviço (R$)"
-              prefixo="R$"
-              inputMode="decimal"
               required
               value={f.valor}
-              onChange={mudarMascarado('valor', mascararMoeda)}
-              onBlur={completarCampoDecimal('valor')}
+              aoMudar={escolher('valor')}
               erro={erros['valores.servico']}
             />
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Desconto incondicionado (R$)"
-              prefixo="R$"
-              inputMode="decimal"
               value={f.desconto_incondicionado}
-              onChange={mudarMascarado('desconto_incondicionado', mascararMoeda)}
-              onBlur={completarCampoDecimal('desconto_incondicionado')}
+              aoMudar={escolher('desconto_incondicionado')}
               erro={erros['valores.desconto_incondicionado']}
             />
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Desconto condicionado (R$)"
-              prefixo="R$"
-              inputMode="decimal"
               value={f.desconto_condicionado}
-              onChange={mudarMascarado('desconto_condicionado', mascararMoeda)}
-              onBlur={completarCampoDecimal('desconto_condicionado')}
+              aoMudar={escolher('desconto_condicionado')}
               erro={erros['valores.desconto_condicionado']}
             />
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Dedução em valor (R$)"
-              prefixo="R$"
-              inputMode="decimal"
               value={f.deducao_valor}
-              onChange={mudarMascarado('deducao_valor', mascararMoeda)}
-              onBlur={completarCampoDecimal('deducao_valor')}
+              aoMudar={escolher('deducao_valor')}
               erro={erros['valores.deducao_valor']}
             />
-            <Campo
+            <CampoDecimal
+              tipo="percentual"
               rotulo="Dedução em percentual (%)"
-              sufixo="%"
-              inputMode="decimal"
               value={f.deducao_percentual}
-              onChange={mudarMascarado('deducao_percentual', mascararPercentual)}
-              onBlur={completarCampoDecimal('deducao_percentual')}
+              aoMudar={escolher('deducao_percentual')}
               erro={erros['valores.deducao_percentual']}
               dica="Use valor ou percentual, não os dois."
             />
@@ -708,13 +690,11 @@ export default function NotaForm() {
               onChange={mudar('informacoes')}
             />
           </div>
-          <Campo
+          <CampoDecimal
+            tipo="percentual"
             rotulo="Percentual aproximado de tributos — Simples Nacional (%)"
-            sufixo="%"
-            inputMode="decimal"
             value={f.percentual_simples}
-            onChange={mudarMascarado('percentual_simples', mascararPercentual)}
-            onBlur={completarCampoDecimal('percentual_simples')}
+            aoMudar={escolher('percentual_simples')}
             erro={erros.percentual_total_tributos_simples}
             dica="Só para ME/EPP optante pelo Simples. Em branco, a nota segue sem essa informação."
           />

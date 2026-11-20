@@ -11,7 +11,19 @@ function formatarInteiraComMilhar(digitos) {
   return limpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
 
-/** Formata string numérica vinda da API (`"1500.00"`) para entrada PT-BR (`"1.500,00"`). */
+function posicaoParaDigitos(inteiraFormatada, qtdDigitos) {
+  if (qtdDigitos <= 0) return 0
+  let contados = 0
+  for (let i = 0; i < inteiraFormatada.length; i += 1) {
+    if (/\d/.test(inteiraFormatada[i])) {
+      contados += 1
+      if (contados >= qtdDigitos) return i + 1
+    }
+  }
+  return inteiraFormatada.length
+}
+
+/** Formata string numérica vinda da API (`"1500"` / `"2.5"` -> `"1.500,00"` / `"2,50"`). */
 export function formatarDecimalParaEntrada(valor, { maximoDecimais = 2 } = {}) {
   if (valor === null || valor === undefined || valor === '') return ''
   let texto = String(valor).trim()
@@ -33,21 +45,23 @@ export function formatarDecimalParaEntrada(valor, { maximoDecimais = 2 } = {}) {
   const digitosDec = restoDecimais.join('').replace(/\D/g, '').slice(0, maximoDecimais)
   if (!digitosInt && !digitosDec) return ''
   const inteira = formatarInteiraComMilhar(digitosInt || '0')
-  return restoDecimais.length > 0 ? `${inteira},${digitosDec}` : inteira
+  return maximoDecimais > 0 ? `${inteira},${digitosDec.padEnd(maximoDecimais, '0')}` : inteira
 }
 
 /**
- * Máscara PT-BR para decimais (`1.500,00`), aceitando `,` ou `.` como separador decimal e
- * evitando que apagar após `.` de milhar (`1.500` -> `1.50`) transforme milhar em centavos.
+ * Máscara PT-BR com preenchimento automático de `,00` (`1500` -> `1.500,00`) e preservação do
+ * cursor, mantendo o separador decimal `,` ao apagar até os centavos e limpando quando vazio.
  */
-export function mascararDecimal(
-  valor,
+export function editarDecimalComCursor(
+  valorBruto,
+  cursorBruto,
   valorAnterior = '',
   { maximoInteiros = 12, maximoDecimais = 2 } = {},
 ) {
-  const texto = String(valor ?? '')
-  if (!texto) return ''
+  const texto = String(valorBruto ?? '')
+  if (!texto) return { valor: '', cursor: 0 }
   const anterior = String(valorAnterior ?? '')
+  const cursor = typeof cursorBruto === 'number' ? cursorBruto : null
 
   const apagouComMilhar =
     anterior.length > texto.length &&
@@ -56,32 +70,96 @@ export function mascararDecimal(
     /\.\d{3}/.test(anterior)
   if (apagouComMilhar) {
     const digitos = apenasDigitos(texto, maximoInteiros)
-    return digitos ? formatarInteiraComMilhar(digitos) : ''
-  }
-
-  let filtrado = texto.replace(/[^0-9.,]/g, '')
-  if (!filtrado) return ''
-
-  if (!filtrado.includes(',') && filtrado.includes('.')) {
-    const ocorrenciasPonto = (filtrado.match(/\./g) || []).length
-    const partes = filtrado.split('.')
-    if (ocorrenciasPonto === 1 && (filtrado.endsWith('.') || partes[1].length <= maximoDecimais)) {
-      filtrado = `${partes[0]},${partes[1]}`
-    } else {
-      filtrado = filtrado.replace(/\./g, '')
+    if (!digitos) return { valor: '', cursor: 0 }
+    const inteira = formatarInteiraComMilhar(digitos)
+    const zeros = '0'.repeat(maximoDecimais)
+    return {
+      valor: maximoDecimais > 0 ? `${inteira},${zeros}` : inteira,
+      cursor: inteira.length,
     }
-  } else {
-    filtrado = filtrado.replace(/\./g, '')
   }
 
-  const temVirgula = filtrado.includes(',')
-  const [brutaInt = '', ...restoDec] = filtrado.split(',')
-  const digitosInt = apenasDigitos(brutaInt, maximoInteiros)
-  const digitosDec = apenasDigitos(restoDec.join(''), maximoDecimais)
+  let bruto = texto.replace(/[^0-9.,]/g, '')
+  if (!bruto) return { valor: '', cursor: 0 }
 
-  if (!digitosInt && !temVirgula) return ''
-  const inteira = formatarInteiraComMilhar(digitosInt || '0')
-  return temVirgula ? `${inteira},${digitosDec}` : inteira
+  let separadorIndex = bruto.indexOf(',')
+  if (separadorIndex === -1 && bruto.includes('.')) {
+    const ocorrenciasPonto = (bruto.match(/\./g) || []).length
+    const partes = bruto.split('.')
+    if (ocorrenciasPonto === 1 && (bruto.endsWith('.') || partes[1].length <= maximoDecimais)) {
+      bruto = `${partes[0]},${partes[1]}`
+      separadorIndex = bruto.indexOf(',')
+    }
+  }
+
+  if (separadorIndex === -1) {
+    const semPontos = bruto.replace(/\./g, '')
+    const digitosInt = apenasDigitos(semPontos, maximoInteiros)
+    if (!digitosInt) return { valor: '', cursor: 0 }
+    const limpo = digitosInt.replace(/^0+(?=\d)/, '') || '0'
+    const inteira = formatarInteiraComMilhar(limpo)
+    const zeros = '0'.repeat(maximoDecimais)
+    const valorFinal = maximoDecimais > 0 ? `${inteira},${zeros}` : inteira
+    if (cursor === null) return { valor: valorFinal, cursor: inteira.length }
+    const digitosAntes = texto.slice(0, cursor).replace(/\D/g, '').length
+    const removidosLeadingZero = digitosInt.length - limpo.length
+    const alvoDigitos = Math.min(limpo.length, Math.max(0, digitosAntes - removidosLeadingZero))
+    return { valor: valorFinal, cursor: posicaoParaDigitos(inteira, alvoDigitos) }
+  }
+
+  const parteAntesVirgula = bruto.slice(0, separadorIndex)
+  const pulaParaDecimais =
+    anterior.includes(',') &&
+    parteAntesVirgula.endsWith('.') &&
+    cursor !== null &&
+    texto.slice(0, cursor).endsWith('.')
+
+  const brutaInt = parteAntesVirgula.replace(/\./g, '').replace(/\D/g, '')
+  const digitosInt = apenasDigitos(brutaInt, maximoInteiros)
+  const brutaDec = bruto.slice(separadorIndex + 1).replace(/\D/g, '')
+  const digitosDec = brutaDec.slice(0, maximoDecimais)
+
+  const limpoAntes = anterior.split(',')[0].replace(/\D/g, '')
+  if (!digitosInt && limpoAntes && !/[1-9]/.test(digitosDec)) {
+    return { valor: '', cursor: 0 }
+  }
+  if (!digitosInt && !digitosDec && texto !== ',' && !pulaParaDecimais) {
+    return { valor: '', cursor: 0 }
+  }
+
+  const limpoInt = digitosInt ? digitosInt.replace(/^0+(?=\d)/, '') || '0' : '0'
+  const inteira = formatarInteiraComMilhar(limpoInt)
+  const decimais = digitosDec.padEnd(maximoDecimais, '0')
+  const valorFinal = maximoDecimais > 0 ? `${inteira},${decimais}` : inteira
+  const idxVirgulaFinal = inteira.length
+
+  if (pulaParaDecimais) {
+    return { valor: valorFinal, cursor: idxVirgulaFinal + 1 }
+  }
+  if (cursor === null) {
+    return {
+      valor: valorFinal,
+      cursor: brutaDec.length > 0 || texto.endsWith(',') ? valorFinal.length : idxVirgulaFinal,
+    }
+  }
+  const idxVirgulaRaw = texto.indexOf(',')
+  const idxSepRaw = idxVirgulaRaw !== -1 ? idxVirgulaRaw : texto.indexOf('.')
+  if (idxSepRaw !== -1 && cursor <= idxSepRaw) {
+    const digitosAntes = texto.slice(0, cursor).replace(/\D/g, '').length
+    const removidosLeadingZero = digitosInt ? digitosInt.length - limpoInt.length : 0
+    const alvoDigitos = Math.min(limpoInt.length, Math.max(0, digitosAntes - removidosLeadingZero))
+    return { valor: valorFinal, cursor: posicaoParaDigitos(inteira, alvoDigitos) }
+  }
+  const decAntes = idxSepRaw !== -1 ? texto.slice(idxSepRaw + 1, cursor).replace(/\D/g, '').length : 0
+  return {
+    valor: valorFinal,
+    cursor: idxVirgulaFinal + 1 + Math.min(decAntes, maximoDecimais),
+  }
+}
+
+/** Formata valor decimal preenchendo automaticamente os centavos (`"1500"` -> `"1.500,00"`). */
+export function mascararDecimal(valor, valorAnterior = '', opcoes = {}) {
+  return editarDecimalComCursor(valor, null, valorAnterior, opcoes).valor
 }
 
 export function mascararMoeda(valor, valorAnterior = '') {
