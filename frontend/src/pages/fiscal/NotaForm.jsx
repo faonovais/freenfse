@@ -21,6 +21,14 @@ import {
   primeiroDiaDoMesAnterior,
   renderizarTextoModelo,
 } from '../../utils/formatar.js'
+import {
+  apenasDigitos,
+  completarDecimal,
+  desmascararDecimal,
+  formatarDecimalParaEntrada,
+  mascararMoeda,
+  mascararPercentual,
+} from '../../utils/mascaras.js'
 import { BloqueiosDeEmissao } from './Notas.jsx'
 import { AMBIENTES, dinheiro } from './situacoes.js'
 
@@ -50,13 +58,13 @@ function formularioDe(nota) {
     tomador: nota.tomador_id ?? null,
     servico: nota.servico_id ?? null,
     competencia: nota.competencia,
-    valor: valores.servico ?? '',
-    desconto_incondicionado: valores.desconto_incondicionado ?? '',
-    desconto_condicionado: valores.desconto_condicionado ?? '',
-    deducao_valor: valores.deducao_valor ?? '',
-    deducao_percentual: valores.deducao_percentual ?? '',
+    valor: formatarDecimalParaEntrada(valores.servico ?? ''),
+    desconto_incondicionado: formatarDecimalParaEntrada(valores.desconto_incondicionado ?? ''),
+    desconto_condicionado: formatarDecimalParaEntrada(valores.desconto_condicionado ?? ''),
+    deducao_valor: formatarDecimalParaEntrada(valores.deducao_valor ?? ''),
+    deducao_percentual: formatarDecimalParaEntrada(valores.deducao_percentual ?? ''),
     informacoes: complementos.informacoes_complementares ?? '',
-    percentual_simples: complementos.percentual_total_tributos_simples ?? '',
+    percentual_simples: formatarDecimalParaEntrada(complementos.percentual_total_tributos_simples ?? ''),
     // Só o que a PRÓPRIA nota ajustou volta preenchido; o resto continua herdando do modelo ou da empresa.
     indicador_operacao: complementos.ibs_cbs_nota?.codigo_indicador_operacao ?? '',
     indicador_destinatario:
@@ -71,21 +79,25 @@ function formularioDe(nota) {
 /** Ajuste pontual de IBS/CBS (cIndOp e indDest): `null` = nada a ajustar (valem o serviço e a empresa). */
 function ibsCbsDe(f) {
   const ajuste = {}
-  if (f.indicador_operacao) ajuste.codigo_indicador_operacao = f.indicador_operacao
+  const indicador = apenasDigitos(f.indicador_operacao, 6)
+  if (indicador) ajuste.codigo_indicador_operacao = indicador
   if (f.indicador_destinatario !== '') ajuste.indicador_destinatario = Number(f.indicador_destinatario)
   return Object.keys(ajuste).length > 0 ? ajuste : null
 }
 
 /** Corpo da API: campos numéricos vazios vão como nulos. */
 function corpoDe(f, modeloId = null) {
-  const numero = (valor) => (valor === '' ? null : valor)
+  const numero = (valor) => {
+    const limpo = desmascararDecimal(valor)
+    return limpo === '' ? null : limpo
+  }
   return {
     ...(modeloId != null ? { modelo: modeloId } : {}),
     tomador: f.tomador,
     servico: f.servico,
     competencia: f.competencia,
     valores: {
-      servico: f.valor,
+      servico: desmascararDecimal(f.valor),
       desconto_incondicionado: numero(f.desconto_incondicionado),
       desconto_condicionado: numero(f.desconto_condicionado),
       deducao_valor: numero(f.deducao_valor),
@@ -227,16 +239,16 @@ function formularioDoModelo(modelo) {
     tomador: modelo.tomador ?? null,
     servico: modelo.servico ?? null,
     competencia,
-    valor: valores.servico ?? '',
-    desconto_incondicionado: valores.desconto_incondicionado ?? '',
-    desconto_condicionado: valores.desconto_condicionado ?? '',
-    deducao_valor: valores.deducao_valor ?? '',
-    deducao_percentual: valores.deducao_percentual ?? '',
+    valor: formatarDecimalParaEntrada(valores.servico ?? ''),
+    desconto_incondicionado: formatarDecimalParaEntrada(valores.desconto_incondicionado ?? ''),
+    desconto_condicionado: formatarDecimalParaEntrada(valores.desconto_condicionado ?? ''),
+    deducao_valor: formatarDecimalParaEntrada(valores.deducao_valor ?? ''),
+    deducao_percentual: formatarDecimalParaEntrada(valores.deducao_percentual ?? ''),
     informacoes: renderizarTextoModelo(modelo.informacoes_complementares ?? '', {
       competencia,
       dataExecucao: dataHojeIso(),
     }),
-    percentual_simples: modelo.percentual_total_tributos_simples ?? '',
+    percentual_simples: formatarDecimalParaEntrada(modelo.percentual_total_tributos_simples ?? ''),
     indicador_operacao: '',
     indicador_destinatario: '',
     municipio_prestacao: '',
@@ -423,6 +435,12 @@ export default function NotaForm() {
     setPrevia(null)
     setF((atual) => ({ ...atual, [campo]: evento.target.value }))
   }
+  const mudarMascarado = (campo, mascara) => (evento) => {
+    setPrevia(null)
+    setF((atual) => ({ ...atual, [campo]: mascara(evento.target.value, atual[campo]) }))
+  }
+  const completarCampoDecimal = (campo) => () =>
+    setF((atual) => ({ ...atual, [campo]: completarDecimal(atual[campo]) }))
   const escolher = (campo) => (valor) => {
     setPrevia(null)
     setF((atual) => ({ ...atual, [campo]: valor }))
@@ -608,38 +626,48 @@ export default function NotaForm() {
           <div className="grid gap-3 sm:grid-cols-3">
             <Campo
               rotulo="Valor do serviço (R$)"
+              prefixo="R$"
               inputMode="decimal"
               required
               value={f.valor}
-              onChange={mudar('valor')}
+              onChange={mudarMascarado('valor', mascararMoeda)}
+              onBlur={completarCampoDecimal('valor')}
               erro={erros['valores.servico']}
             />
             <Campo
               rotulo="Desconto incondicionado (R$)"
+              prefixo="R$"
               inputMode="decimal"
               value={f.desconto_incondicionado}
-              onChange={mudar('desconto_incondicionado')}
+              onChange={mudarMascarado('desconto_incondicionado', mascararMoeda)}
+              onBlur={completarCampoDecimal('desconto_incondicionado')}
               erro={erros['valores.desconto_incondicionado']}
             />
             <Campo
               rotulo="Desconto condicionado (R$)"
+              prefixo="R$"
               inputMode="decimal"
               value={f.desconto_condicionado}
-              onChange={mudar('desconto_condicionado')}
+              onChange={mudarMascarado('desconto_condicionado', mascararMoeda)}
+              onBlur={completarCampoDecimal('desconto_condicionado')}
               erro={erros['valores.desconto_condicionado']}
             />
             <Campo
               rotulo="Dedução em valor (R$)"
+              prefixo="R$"
               inputMode="decimal"
               value={f.deducao_valor}
-              onChange={mudar('deducao_valor')}
+              onChange={mudarMascarado('deducao_valor', mascararMoeda)}
+              onBlur={completarCampoDecimal('deducao_valor')}
               erro={erros['valores.deducao_valor']}
             />
             <Campo
               rotulo="Dedução em percentual (%)"
+              sufixo="%"
               inputMode="decimal"
               value={f.deducao_percentual}
-              onChange={mudar('deducao_percentual')}
+              onChange={mudarMascarado('deducao_percentual', mascararPercentual)}
+              onBlur={completarCampoDecimal('deducao_percentual')}
               erro={erros['valores.deducao_percentual']}
               dica="Use valor ou percentual, não os dois."
             />
@@ -667,9 +695,11 @@ export default function NotaForm() {
           </div>
           <Campo
             rotulo="Percentual aproximado de tributos — Simples Nacional (%)"
+            sufixo="%"
             inputMode="decimal"
             value={f.percentual_simples}
-            onChange={mudar('percentual_simples')}
+            onChange={mudarMascarado('percentual_simples', mascararPercentual)}
+            onBlur={completarCampoDecimal('percentual_simples')}
             erro={erros.percentual_total_tributos_simples}
             dica="Só para ME/EPP optante pelo Simples. Em branco, a nota segue sem essa informação."
           />
@@ -680,7 +710,10 @@ export default function NotaForm() {
                 inputMode="numeric"
                 maxLength={6}
                 value={f.indicador_operacao}
-                onChange={mudar('indicador_operacao')}
+                onChange={(evento) => {
+                  setPrevia(null)
+                  setF((atual) => ({ ...atual, indicador_operacao: apenasDigitos(evento.target.value, 6) }))
+                }}
                 erro={erros.ibs_cbs}
                 dica={
                   indicadorHerdado

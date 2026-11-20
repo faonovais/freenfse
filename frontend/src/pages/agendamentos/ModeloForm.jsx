@@ -13,6 +13,14 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarData } from '../../utils/formatar.js'
+import {
+  apenasDigitos,
+  completarDecimal,
+  desmascararDecimal,
+  formatarDecimalParaEntrada,
+  mascararMoeda,
+  mascararPercentual,
+} from '../../utils/mascaras.js'
 import { dinheiro } from '../fiscal/situacoes.js'
 
 const VAZIO = {
@@ -66,13 +74,13 @@ function formularioDe(m) {
     ativo: m.ativo,
     tomador: m.tomador,
     servico: m.servico,
-    valor: valores.servico ?? '',
-    desconto_incondicionado: valores.desconto_incondicionado ?? '',
-    desconto_condicionado: valores.desconto_condicionado ?? '',
-    deducao_valor: valores.deducao_valor ?? '',
-    deducao_percentual: valores.deducao_percentual ?? '',
+    valor: formatarDecimalParaEntrada(valores.servico ?? ''),
+    desconto_incondicionado: formatarDecimalParaEntrada(valores.desconto_incondicionado ?? ''),
+    desconto_condicionado: formatarDecimalParaEntrada(valores.desconto_condicionado ?? ''),
+    deducao_valor: formatarDecimalParaEntrada(valores.deducao_valor ?? ''),
+    deducao_percentual: formatarDecimalParaEntrada(valores.deducao_percentual ?? ''),
     informacoes: m.informacoes_complementares ?? '',
-    percentual_simples: m.percentual_total_tributos_simples ?? '',
+    percentual_simples: formatarDecimalParaEntrada(m.percentual_total_tributos_simples ?? ''),
     competencia_padrao: m.competencia_padrao,
     email_envio_automatico: tristate(m.email_envio_automatico),
     email_avisar_cancelamento: tristate(m.email_avisar_cancelamento),
@@ -93,7 +101,10 @@ function formularioDe(m) {
 }
 
 function corpoDe(f) {
-  const numero = (valor) => (valor === '' ? null : valor)
+  const numero = (valor) => {
+    const limpo = desmascararDecimal(valor)
+    return limpo === '' ? null : limpo
+  }
   return {
     nome: f.nome,
     ativo: f.ativo,
@@ -116,7 +127,7 @@ function corpoDe(f) {
     email_assunto_modelo: f.email_assunto,
     email_corpo_modelo: f.email_corpo,
     email_copias_fixas: f.copias_proprias ? comoLista(f.email_copias) : null,
-    ibs_cbs_indicador_operacao: f.ibs_indicador,
+    ibs_cbs_indicador_operacao: apenasDigitos(f.ibs_indicador, 6),
     ibs_cbs_indicador_destinatario: f.ibs_destinatario === '' ? null : Number(f.ibs_destinatario),
     codigo_municipio_prestacao: f.municipio_prestacao,
     destinatario: f.destinatario,
@@ -242,6 +253,10 @@ export default function ModeloForm() {
   )
 
   const mudar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.value }))
+  const mudarMascarado = (campo, mascara) => (evento) =>
+    setF((atual) => ({ ...atual, [campo]: mascara(evento.target.value, atual[campo]) }))
+  const completarCampoDecimal = (campo) => () =>
+    setF((atual) => ({ ...atual, [campo]: completarDecimal(atual[campo]) }))
   const marcar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.checked }))
 
   function inserirVariavel(nome) {
@@ -332,9 +347,11 @@ export default function ModeloForm() {
           <div className="grid gap-3 sm:grid-cols-2">
             <Campo
               rotulo="Valor do serviço (R$)"
+              prefixo="R$"
               inputMode="decimal"
               value={f.valor}
-              onChange={mudar('valor')}
+              onChange={mudarMascarado('valor', mascararMoeda)}
+              onBlur={completarCampoDecimal('valor')}
               erro={erroValor}
               dica="Opcional: deixe em branco para informar o valor ao usar este modelo em uma nota. (Para agendamentos automáticos, o valor é obrigatório.)"
             />
@@ -354,10 +371,42 @@ export default function ModeloForm() {
           <details className="text-sm">
             <summary className="cursor-pointer">Descontos e deduções (opcional)</summary>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <Campo rotulo="Desconto incondicionado (R$)" inputMode="decimal" value={f.desconto_incondicionado} onChange={mudar('desconto_incondicionado')} erro={erros['valores.desconto_incondicionado']} />
-              <Campo rotulo="Desconto condicionado (R$)" inputMode="decimal" value={f.desconto_condicionado} onChange={mudar('desconto_condicionado')} erro={erros['valores.desconto_condicionado']} />
-              <Campo rotulo="Dedução (R$)" inputMode="decimal" value={f.deducao_valor} onChange={mudar('deducao_valor')} erro={erros['valores.deducao_valor']} />
-              <Campo rotulo="Dedução (%)" inputMode="decimal" value={f.deducao_percentual} onChange={mudar('deducao_percentual')} erro={erros['valores.deducao_percentual']} />
+              <Campo
+                rotulo="Desconto incondicionado (R$)"
+                prefixo="R$"
+                inputMode="decimal"
+                value={f.desconto_incondicionado}
+                onChange={mudarMascarado('desconto_incondicionado', mascararMoeda)}
+                onBlur={completarCampoDecimal('desconto_incondicionado')}
+                erro={erros['valores.desconto_incondicionado']}
+              />
+              <Campo
+                rotulo="Desconto condicionado (R$)"
+                prefixo="R$"
+                inputMode="decimal"
+                value={f.desconto_condicionado}
+                onChange={mudarMascarado('desconto_condicionado', mascararMoeda)}
+                onBlur={completarCampoDecimal('desconto_condicionado')}
+                erro={erros['valores.desconto_condicionado']}
+              />
+              <Campo
+                rotulo="Dedução (R$)"
+                prefixo="R$"
+                inputMode="decimal"
+                value={f.deducao_valor}
+                onChange={mudarMascarado('deducao_valor', mascararMoeda)}
+                onBlur={completarCampoDecimal('deducao_valor')}
+                erro={erros['valores.deducao_valor']}
+              />
+              <Campo
+                rotulo="Dedução (%)"
+                sufixo="%"
+                inputMode="decimal"
+                value={f.deducao_percentual}
+                onChange={mudarMascarado('deducao_percentual', mascararPercentual)}
+                onBlur={completarCampoDecimal('deducao_percentual')}
+                erro={erros['valores.deducao_percentual']}
+              />
             </div>
           </details>
 
@@ -384,7 +433,15 @@ export default function ModeloForm() {
               ))}
             </ul>
           </div>
-          <Campo rotulo="Percentual total de tributos do Simples (%) — opcional" inputMode="decimal" value={f.percentual_simples} onChange={mudar('percentual_simples')} erro={erros.percentual_total_tributos_simples} />
+          <Campo
+            rotulo="Percentual total de tributos do Simples (%) — opcional"
+            sufixo="%"
+            inputMode="decimal"
+            value={f.percentual_simples}
+            onChange={mudarMascarado('percentual_simples', mascararPercentual)}
+            onBlur={completarCampoDecimal('percentual_simples')}
+            erro={erros.percentual_total_tributos_simples}
+          />
 
           <section aria-label="Destinatário do modelo" className="space-y-2 text-sm">
             <SelectBusca
@@ -432,7 +489,9 @@ export default function ModeloForm() {
                 inputMode="numeric"
                 maxLength={6}
                 value={f.ibs_indicador}
-                onChange={mudar('ibs_indicador')}
+                onChange={(evento) =>
+                  setF((atual) => ({ ...atual, ibs_indicador: apenasDigitos(evento.target.value, 6) }))
+                }
                 erro={erros.ibs_cbs_indicador_operacao}
                 dica="Vazio: herda o do serviço."
               />

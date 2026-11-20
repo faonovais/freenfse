@@ -7,12 +7,13 @@ import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { useGridLocal } from '../../hooks/useGridLocal.js'
 import { useLista } from '../../hooks/useLista.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
+import { mascararCnpj } from '../../utils/mascaras.js'
 
 function FormEmpresa({ empresa, servicosOficiaisDisponiveis = [], aoSalvar, aoCancelar }) {
   const novo = !empresa.id
   const [razaoSocial, setRazaoSocial] = useState(empresa.razao_social ?? '')
   const [nomeExibicao, setNomeExibicao] = useState(empresa.nome_exibicao ?? '')
-  const [cnpj, setCnpj] = useState(empresa.cnpj_formatado ?? '')
+  const [cnpj, setCnpj] = useState(mascararCnpj(empresa.cnpj_formatado ?? empresa.cnpj ?? ''))
   const [servicosOficiais, setServicosOficiais] = useState(empresa.servicos_oficiais ?? [])
   const [servicosAlterados, setServicosAlterados] = useState(false)
   const [erros, setErros] = useState({})
@@ -82,8 +83,9 @@ function FormEmpresa({ empresa, servicosOficiaisDisponiveis = [], aoSalvar, aoCa
         rotulo="CNPJ"
         required
         disabled={!novo}
+        maxLength={18}
         value={cnpj}
-        onChange={(evento) => setCnpj(evento.target.value)}
+        onChange={(evento) => setCnpj(mascararCnpj(evento.target.value))}
         erro={erros.cnpj}
         dica={novo ? 'O CNPJ não poderá ser alterado depois. Aceita CNPJ alfanumérico.' : 'O CNPJ não pode ser alterado.'}
       />

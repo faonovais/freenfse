@@ -774,8 +774,8 @@ describe('Emissão guiada', () => {
     fireEvent.click(await screen.findByRole('combobox', { name: 'Usar modelo de NFS-e' }))
     fireEvent.mouseDown(await screen.findByRole('option', { name: /Consultoria mensal/ }))
 
-    expect(screen.getByLabelText('Valor do serviço (R$)')).toHaveValue('1500.00')
-    expect(screen.getByLabelText('Desconto incondicionado (R$)')).toHaveValue('100.00')
+    expect(screen.getByLabelText('Valor do serviço (R$)')).toHaveValue('1.500,00')
+    expect(screen.getByLabelText('Desconto incondicionado (R$)')).toHaveValue('100,00')
     expect(screen.getByLabelText('Informações complementares na nota').value).toMatch(/^Mensalidade de \d{2}\/\d{4}$/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))

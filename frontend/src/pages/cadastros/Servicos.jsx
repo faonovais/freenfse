@@ -12,6 +12,14 @@ import { useGridLocal } from '../../hooks/useGridLocal.js'
 import { useLista } from '../../hooks/useLista.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarData } from '../../utils/formatar.js'
+import {
+  apenasDigitos,
+  completarDecimal,
+  desmascararDecimal,
+  formatarDecimalParaEntrada,
+  mascararCodigoNacional,
+  mascararPercentual,
+} from '../../utils/mascaras.js'
 
 const SEM_FILTRO = {}
 const RETENCOES = [
@@ -33,9 +41,9 @@ function formularioDe(servico) {
     cst_ibs_cbs: servico?.cst_ibs_cbs ?? '',
     c_class_trib: servico?.c_class_trib ?? '',
     codigo_indicador_operacao: servico?.codigo_indicador_operacao ?? '',
-    aliquota_iss: servico?.aliquota_iss ?? '',
+    aliquota_iss: formatarDecimalParaEntrada(servico?.aliquota_iss ?? ''),
     iss_retido: servico?.iss_retido ?? false,
-    ...Object.fromEntries(RETENCOES.map(([campo]) => [campo, servico?.[campo] ?? ''])),
+    ...Object.fromEntries(RETENCOES.map(([campo]) => [campo, formatarDecimalParaEntrada(servico?.[campo] ?? '')])),
     vigencia_inicio: servico?.vigencia_inicio ?? '',
     vigencia_fim: servico?.vigencia_fim ?? '',
     ativo: servico?.ativo ?? true,
@@ -44,10 +52,14 @@ function formularioDe(servico) {
 
 /** Campos numéricos vazios vão como nulos; a vigência final vazia significa "sem fim". */
 function corpoDe(f) {
-  const numero = (valor) => (valor === '' ? null : valor)
+  const numero = (valor) => {
+    const limpo = desmascararDecimal(valor)
+    return limpo === '' ? null : limpo
+  }
   return {
     ...f,
     servico_oficial_id: f.servico_oficial_id ? Number(f.servico_oficial_id) : null,
+    codigo_tributacao_municipal: apenasDigitos(f.codigo_tributacao_municipal, 3),
     aliquota_iss: numero(f.aliquota_iss),
     vigencia_fim: f.vigencia_fim || null,
     ...Object.fromEntries(RETENCOES.map(([campo]) => [campo, numero(f[campo])])),
@@ -189,8 +201,12 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
           />
           <Campo
             rotulo="Código de tributação municipal"
+            inputMode="numeric"
+            maxLength={3}
             value={f.codigo_tributacao_municipal}
-            onChange={mudar('codigo_tributacao_municipal')}
+            onChange={(evento) =>
+              setF((atual) => ({ ...atual, codigo_tributacao_municipal: apenasDigitos(evento.target.value, 3) }))
+            }
             erro={erros.codigo_tributacao_municipal}
             dica="3 dígitos, se o município usar."
           />
@@ -290,12 +306,31 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
           <Campo
             rotulo="Alíquota do ISS (%)"
             inputMode="decimal"
+            sufixo="%"
             value={f.aliquota_iss}
-            onChange={mudar('aliquota_iss')}
+            onChange={(evento) =>
+              setF((atual) => ({ ...atual, aliquota_iss: mascararPercentual(evento.target.value, atual.aliquota_iss) }))
+            }
+            onBlur={() =>
+              setF((atual) => ({ ...atual, aliquota_iss: completarDecimal(atual.aliquota_iss) }))
+            }
             erro={erros.aliquota_iss}
           />
           {RETENCOES.map(([campo, rotulo]) => (
-            <Campo key={campo} rotulo={rotulo} inputMode="decimal" value={f[campo]} onChange={mudar(campo)} erro={erros[campo]} />
+            <Campo
+              key={campo}
+              rotulo={rotulo}
+              inputMode="decimal"
+              sufixo="%"
+              value={f[campo]}
+              onChange={(evento) =>
+                setF((atual) => ({ ...atual, [campo]: mascararPercentual(evento.target.value, atual[campo]) }))
+              }
+              onBlur={() =>
+                setF((atual) => ({ ...atual, [campo]: completarDecimal(atual[campo]) }))
+              }
+              erro={erros[campo]}
+            />
           ))}
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -356,7 +391,7 @@ function ConsultaVigente() {
     evento.preventDefault()
     setResultado(null)
     setErro('')
-    const resposta = await servicos.vigente({ codigo_nacional: codigo, data })
+    const resposta = await servicos.vigente({ codigo_nacional: apenasDigitos(codigo, 6), data })
     if (resposta.ok) setResultado(resposta.dados)
     else if (resposta.status === 404) setErro(resposta.dados?.detalhe ?? 'Nenhuma versão vigente nesta data.')
     else setErro(mensagemErro(resposta))
@@ -367,7 +402,13 @@ function ConsultaVigente() {
       <h2 className="text-lg text-gray-900 dark:text-gray-100">Qual versão vale em uma data?</h2>
       <form onSubmit={consultar} className="mt-2 flex flex-wrap items-end gap-2">
         <div className="w-48">
-          <Campo rotulo="Código nacional" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+          <Campo
+            rotulo="Código nacional"
+            inputMode="numeric"
+            maxLength={8}
+            value={codigo}
+            onChange={(e) => setCodigo(mascararCodigoNacional(e.target.value))}
+          />
         </div>
         <div className="w-44">
           <Campo rotulo="Data" type="date" value={data} onChange={(e) => setData(e.target.value)} />

@@ -471,7 +471,7 @@ describe('layout e empresa ativa por aba', () => {
     const abaCertificado = screen.getByRole('tab', { name: 'Certificado A1' })
     const abaServicos = screen.getByRole('tab', { name: 'Serviços oficiais' })
     expect(abaParametros).toHaveAttribute('aria-selected', 'true')
-    expect(await screen.findByLabelText('Série da DPS')).toHaveValue(1)
+    expect(await screen.findByLabelText('Série da DPS')).toHaveValue('1')
 
     fireEvent.click(abaCertificado)
     expect(abaCertificado).toHaveAttribute('aria-selected', 'true')

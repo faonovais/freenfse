@@ -9,17 +9,29 @@ import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { useGridLocal } from '../../hooks/useGridLocal.js'
 import { useLista } from '../../hooks/useLista.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
+import { apenasDigitos, mascararCodigoNacional, mascararNbs } from '../../utils/mascaras.js'
 
 const SEM_FILTRO = {}
 
 function formularioDe(item) {
   return {
-    codigo_tributacao_nacional: item?.codigo_tributacao_nacional ?? '',
-    nbs: item?.nbs ?? '',
-    cst_ibs_cbs: item?.cst_ibs_cbs ?? '',
-    c_class_trib: item?.c_class_trib ?? '',
-    codigo_indicador_operacao: item?.codigo_indicador_operacao ?? '',
+    codigo_tributacao_nacional: mascararCodigoNacional(item?.codigo_tributacao_nacional ?? ''),
+    nbs: mascararNbs(item?.nbs ?? ''),
+    cst_ibs_cbs: apenasDigitos(item?.cst_ibs_cbs ?? '', 3),
+    c_class_trib: apenasDigitos(item?.c_class_trib ?? '', 6),
+    codigo_indicador_operacao: apenasDigitos(item?.codigo_indicador_operacao ?? '', 6),
     ativo: item?.ativo ?? true,
+  }
+}
+
+function corpoDe(f) {
+  return {
+    codigo_tributacao_nacional: apenasDigitos(f.codigo_tributacao_nacional, 6),
+    nbs: apenasDigitos(f.nbs, 9),
+    cst_ibs_cbs: apenasDigitos(f.cst_ibs_cbs, 3),
+    c_class_trib: apenasDigitos(f.c_class_trib, 6),
+    codigo_indicador_operacao: apenasDigitos(f.codigo_indicador_operacao, 6),
+    ativo: f.ativo,
   }
 }
 
@@ -37,15 +49,18 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
 
   useFormularioSujo(!salvo && JSON.stringify(f) !== JSON.stringify(inicial))
 
-  const mudar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.value }))
+  const mudarDigitos = (campo, limite) => (evento) =>
+    setF((atual) => ({ ...atual, [campo]: apenasDigitos(evento.target.value, limite) }))
+  const mudarMascarado = (campo, mascara) => (evento) =>
+    setF((atual) => ({ ...atual, [campo]: mascara(evento.target.value) }))
 
   async function consultarCatalogo() {
     setConsultandoCatalogo(true)
     setErroCatalogo('')
     const resposta = await servicosOficiais.catalogo({
-      codigo_nacional: f.codigo_tributacao_nacional,
-      nbs: f.nbs,
-      c_class_trib: f.c_class_trib,
+      codigo_nacional: apenasDigitos(f.codigo_tributacao_nacional, 6),
+      nbs: apenasDigitos(f.nbs, 9),
+      c_class_trib: apenasDigitos(f.c_class_trib, 6),
     })
     setConsultandoCatalogo(false)
     if (!resposta.ok) {
@@ -60,9 +75,10 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
     setSalvando(true)
     setErros({})
     setErroGeral('')
+    const corpo = corpoDe(f)
     const resposta = novo
-      ? await servicosOficiais.criar(f)
-      : await servicosOficiais.alterar(item.id, f)
+      ? await servicosOficiais.criar(corpo)
+      : await servicosOficiais.alterar(item.id, corpo)
     setSalvando(false)
     if (!resposta.ok) {
       setErros(errosPorCampo(resposta))
@@ -87,16 +103,20 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
         <Campo
           rotulo="Código de tributação nacional (LC 116)"
           required
+          inputMode="numeric"
+          maxLength={8}
           value={f.codigo_tributacao_nacional}
-          onChange={mudar('codigo_tributacao_nacional')}
+          onChange={mudarMascarado('codigo_tributacao_nacional', mascararCodigoNacional)}
           erro={erros.codigo_tributacao_nacional}
           dica="6 dígitos, por exemplo 01.01.01."
         />
         <Campo
           rotulo="NBS"
           required
+          inputMode="numeric"
+          maxLength={12}
           value={f.nbs}
-          onChange={mudar('nbs')}
+          onChange={mudarMascarado('nbs', mascararNbs)}
           erro={erros.nbs}
           dica="9 dígitos da NBS compatível com o item LC 116."
         />
@@ -106,7 +126,7 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
           inputMode="numeric"
           maxLength={6}
           value={f.codigo_indicador_operacao}
-          onChange={mudar('codigo_indicador_operacao')}
+          onChange={mudarDigitos('codigo_indicador_operacao', 6)}
           erro={erros.codigo_indicador_operacao}
           dica="6 dígitos do Anexo VIII."
         />
@@ -116,7 +136,7 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
           inputMode="numeric"
           maxLength={3}
           value={f.cst_ibs_cbs}
-          onChange={mudar('cst_ibs_cbs')}
+          onChange={mudarDigitos('cst_ibs_cbs', 3)}
           erro={erros.cst_ibs_cbs}
           dica="3 dígitos (iguais ao início do cClassTrib)."
         />
@@ -126,7 +146,7 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
           inputMode="numeric"
           maxLength={6}
           value={f.c_class_trib}
-          onChange={mudar('c_class_trib')}
+          onChange={mudarDigitos('c_class_trib', 6)}
           erro={erros.c_class_trib}
           dica="6 dígitos da tabela oficial."
         />
@@ -159,7 +179,7 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
                       <button
                         type="button"
                         className="botao-leve"
-                        onClick={() => setF((atual) => ({ ...atual, nbs: opcao.nbs }))}
+                        onClick={() => setF((atual) => ({ ...atual, nbs: mascararNbs(opcao.nbs) }))}
                       >
                         Usar NBS {opcao.nbs}
                       </button>
