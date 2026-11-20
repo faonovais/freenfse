@@ -134,6 +134,42 @@ def test_usa_a_versao_do_servico_vigente_na_competencia(empresa_pronta, responsa
     assert em_dezembro.servico["aliquota_iss"] == "3.00"
 
 
+def test_nao_cruza_linhas_distintas_com_mesmos_codigos_ao_resolver_vigencia(
+    empresa_pronta, responsavel
+):
+    modelo = criar_modelo()
+    antiga = modelo.servico
+    antiga.vigencia_fim = dt.date(2026, 11, 30)
+    antiga.save()
+    for nome in ("Treinamento empresarial", "Mentoria executiva"):
+        Servico.objects.create(
+            nome=nome,
+            descricao=antiga.descricao,
+            codigo_tributacao_nacional=antiga.codigo_tributacao_nacional,
+            codigo_tributacao_municipal=antiga.codigo_tributacao_municipal,
+            nbs=antiga.nbs,
+            aliquota_iss=Decimal("4.00"),
+            vigencia_inicio=dt.date(2026, 12, 1),
+        )
+
+    with pytest.raises(ErroDeNota) as erro:
+        modelos.gerar_rascunho(modelo, usuario=responsavel, data_execucao=dt.date(2026, 12, 5))
+    assert "não tem versão vigente" in erro.value.erros["servico"]
+
+    mesma_linha = Servico.objects.create(
+        nome="Consultoria",
+        descricao=antiga.descricao,
+        codigo_tributacao_nacional=antiga.codigo_tributacao_nacional,
+        codigo_tributacao_municipal=antiga.codigo_tributacao_municipal,
+        nbs=antiga.nbs,
+        aliquota_iss=Decimal("3.50"),
+        vigencia_inicio=dt.date(2026, 12, 1),
+    )
+    nota = modelos.gerar_rascunho(modelo, usuario=responsavel, data_execucao=dt.date(2026, 12, 5))
+    assert nota.servico["id"] == mesma_linha.pk
+    assert nota.servico["aliquota_iss"] == "3.50"
+
+
 # -- falhas ao gerar (viram falha de execução no agendamento) -------------------------------
 
 

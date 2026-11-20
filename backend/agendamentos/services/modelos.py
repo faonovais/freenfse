@@ -68,9 +68,7 @@ def dados_do_rascunho(modelo, *, data_execucao):
         erros["servico"] = "O serviço deste modelo não existe mais. Escolha outro no modelo."
     else:
         base = modelo.servico
-        servico = Servico.objects.vigente(
-            competencia, base.codigo_tributacao_nacional, base.codigo_tributacao_municipal
-        )
+        servico = Servico.objects.vigente_para_servico(competencia, base)
         if servico is None:
             erros["servico"] = (
                 f"O serviço “{base.nome}” não tem versão vigente em {competencia:%m/%Y}. "

@@ -171,7 +171,7 @@ class ServicoViewSet(
 
     @action(detail=False, methods=["get"])
     def vigente(self, request):
-        """Versão vigente de um serviço numa data: `?codigo_nacional=&codigo_municipal=&data=`."""
+        """Versão vigente numa data (`?codigo_nacional=&codigo_municipal=&data=&nome=`)."""
         params = request.query_params
         try:
             data = dt.date.fromisoformat(params.get("data") or timezone.localdate().isoformat())
@@ -185,13 +185,22 @@ class ServicoViewSet(
                 {"codigo_nacional": "Informe o código de tributação nacional (6 dígitos)."}
             )
         municipal = "".join(c for c in params.get("codigo_municipal", "") if c.isdigit())
-        servico = Servico.objects.vigente(data, nacional, municipal)
+        nome = (params.get("nome") or "").strip() or None
+        vigentes = Servico.objects.vigentes_por_codigos(data, nacional, municipal)
+        if nome is not None:
+            vigentes = vigentes.filter(nome__iexact=nome)
+        servico = vigentes.order_by("vigencia_inicio", "id").first()
         if servico is None:
             return Response(
                 {"detalhe": f"Nenhuma versão deste serviço vigente em {data:%d/%m/%Y}."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        return Response(self.get_serializer(servico).data)
+        dados = dict(self.get_serializer(servico).data)
+        if nome is None:
+            total = vigentes.count()
+            if total > 1:
+                dados["outros_vigentes"] = total - 1
+        return Response(dados)
 
     @action(detail=False, methods=["get"], url_path="referencias-ibs-cbs")
     def referencias_ibs_cbs(self, request):

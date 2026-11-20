@@ -309,7 +309,8 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
           Vigência{' '}
           <BotaoAjuda rotulo="vigência">
             Cada cadastro vale por um período. Para mudar a alíquota ou a classificação em uma data, encerre a versão
-            atual e cadastre a nova começando no dia seguinte. Versões do mesmo serviço não podem se sobrepor.
+            atual e cadastre a nova começando no dia seguinte. Versões da mesma linha de serviço (mesmo nome e códigos)
+            não podem se sobrepor; linhas diferentes podem usar o mesmo NBS na mesma vigência.
           </BotaoAjuda>
         </legend>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -380,6 +381,11 @@ function ConsultaVigente() {
         <p role="status" className="mt-3 text-sm">
           <strong>{resultado.nome}</strong>: ISS {resultado.aliquota_iss ?? '—'}%, vigente de{' '}
           {formatarData(resultado.vigencia_inicio)} a {resultado.vigencia_fim ? formatarData(resultado.vigencia_fim) : 'sem data final'}.
+          {resultado.outros_vigentes > 0 && (
+            <span className="ml-1 text-gray-600 dark:text-gray-400">
+              (+{resultado.outros_vigentes} {resultado.outros_vigentes === 1 ? 'outro serviço vigente' : 'outros serviços vigentes'} com este código)
+            </span>
+          )}
         </p>
       )}
     </section>

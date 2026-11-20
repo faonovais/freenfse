@@ -260,6 +260,17 @@ describe('Serviços', () => {
     expect(consulta.url).toContain('data=2026-03-10')
   })
 
+  it('avisa na consulta vigente quando há outros serviços ativos com o mesmo código', async () => {
+    abrir({ [`GET ${SERVICOS}vigente/`]: { status: 200, dados: { ...CONSULTORIA, outros_vigentes: 1 } } })
+    await screen.findByText('Consultoria agrícola')
+
+    digitar('Código nacional', '170101')
+    digitar('Data', '2026-03-10')
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar' }))
+
+    expect(await screen.findByText(/\+1 outro serviço vigente com este código/)).toBeInTheDocument()
+  })
+
   it('sem versão vigente na data mostra a mensagem do servidor', async () => {
     abrir({
       [`GET ${SERVICOS}vigente/`]: { status: 404, dados: { detalhe: 'Nenhuma versão deste serviço vigente em 31/12/2025.' } },
