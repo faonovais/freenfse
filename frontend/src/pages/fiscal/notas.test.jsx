@@ -830,6 +830,35 @@ describe('Emissão guiada', () => {
     await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST' && c.caminho === NOTAS)).toBe(true))
     expect(await screen.findByRole('heading', { name: 'Notas fiscais (NFS-e)' })).toBeInTheDocument()
   })
+
+  it('permite visualizar o DANFSe de rascunho antes de salvar e mostra erros de validação', async () => {
+    const abrirJanela = vi.spyOn(window, 'open').mockImplementation(() => ({}))
+    const criarUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:previa-danfse')
+    try {
+      const { chamadas } = abrir(
+        '/fiscal/notas/nova',
+        rotas({
+          [`POST ${NOTAS}previa-danfse/`]: (chamada) =>
+            chamada.corpo.tomador
+              ? { status: 200, dados: null, blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }) }
+              : { status: 400, dados: { tomador: ['Escolha um tomador ativo do cadastro de pessoas.'] } },
+        }),
+      )
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Visualizar DANFSe (rascunho)' }))
+      expect(await screen.findByText('Escolha um tomador ativo do cadastro de pessoas.')).toBeInTheDocument()
+
+      await preencher()
+      fireEvent.click(screen.getByRole('button', { name: 'Visualizar DANFSe (rascunho)' }))
+
+      await waitFor(() => expect(chamadas.filter((c) => c.caminho === `${NOTAS}previa-danfse/`)).toHaveLength(2))
+      expect(abrirJanela).toHaveBeenCalledWith('blob:previa-danfse', '_blank', 'noopener,noreferrer')
+      expect(chamadas.some((c) => c.metodo === 'POST' && c.caminho === NOTAS)).toBe(false)
+    } finally {
+      abrirJanela.mockRestore()
+      criarUrl.mockRestore()
+    }
+  })
 })
 
 describe('Detalhe da nota', () => {
@@ -842,8 +871,34 @@ describe('Detalhe da nota', () => {
     expect(screen.getByRole('button', { name: 'Emitir nota substituta a partir desta' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Baixar XML' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Abrir DANFSe (PDF)' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Visualizar DANFSe (rascunho)' })).not.toBeInTheDocument()
     const historico = screen.getByRole('region', { name: 'Histórico da nota' })
     expect(within(historico).getByText(/Enviando à Sefin → Autorizada/)).toBeInTheDocument()
+  })
+
+  it('rascunho permite visualizar o DANFSe (rascunho) em PDF', async () => {
+    const abrirJanela = vi.spyOn(window, 'open').mockImplementation(() => ({}))
+    const criarUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:rascunho-danfse')
+    try {
+      const { chamadas } = abrir('/fiscal/notas/9', {
+        [`GET ${NOTAS}9/`]: detalhe({
+          situacao: 'rascunho',
+          numero_nfse: '',
+          numero_dps: null,
+          chave: null,
+          acoes: { ...AUTORIZADA.acoes, editar: true, emitir: true, cancelar: false, substituir: false, baixar_xml: false, danfse: false, danfse_rascunho: true },
+        }),
+        [`GET ${NOTAS}9/danfse-rascunho/`]: { status: 200, dados: null, blob: new Blob(['%PDF-1.4']) },
+      })
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Visualizar DANFSe (rascunho)' }))
+
+      await waitFor(() => expect(chamadas.some((c) => c.caminho === `${NOTAS}9/danfse-rascunho/`)).toBe(true))
+      expect(abrirJanela).toHaveBeenCalledWith('blob:rascunho-danfse', '_blank', 'noopener,noreferrer')
+    } finally {
+      abrirJanela.mockRestore()
+      criarUrl.mockRestore()
+    }
   })
 
   it('sem permissão, os botões de cancelar e substituir não aparecem', async () => {

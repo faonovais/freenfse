@@ -104,4 +104,31 @@ describe('baixarBinario', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('sem rede')))
     expect(await baixarBinario('/x')).toEqual({ ok: false, status: 0, blob: null })
   })
+
+  it('envia POST com JSON, token CSRF e devolve dados de erro JSON quando falha', async () => {
+    const pdf = new Blob(['%PDF-1.4'])
+    document.cookie = 'csrftoken=csrf-binario'
+    const fetchFalso = simular({ ok: true, status: 200, blob: async () => pdf })
+
+    const respostaOk = await baixarBinario('/api/fiscal/notas/previa-danfse/', {
+      metodo: 'POST',
+      corpo: { valor: '100.00' },
+    })
+    expect(respostaOk).toEqual({ ok: true, status: 200, blob: pdf })
+    expect(fetchFalso.mock.calls[0][1].headers['X-CSRFToken']).toBe('csrf-binario')
+    expect(fetchFalso.mock.calls[0][1].headers['Content-Type']).toBe('application/json')
+    expect(fetchFalso.mock.calls[0][1].body).toBe('{"valor":"100.00"}')
+
+    simular({ ok: false, status: 400, json: async () => ({ tomador: ['Escolha o tomador.'] }) })
+    const respostaErro = await baixarBinario('/api/fiscal/notas/previa-danfse/', {
+      metodo: 'POST',
+      corpo: {},
+    })
+    expect(respostaErro).toEqual({
+      ok: false,
+      status: 400,
+      blob: null,
+      dados: { tomador: ['Escolha o tomador.'] },
+    })
+  })
 })

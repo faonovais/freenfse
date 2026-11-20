@@ -13,10 +13,12 @@ interpreta o resultado (e grava a situação da nota) é `fiscal/services/emissa
 Segredos: o certificado chega aqui já aberto em memória (`CertificadoA1`) e nunca é gravado.
 """
 
+import io
 import logging
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from decimal import Decimal, InvalidOperation
+from xml.sax.saxutils import escape
 
 from freedfe.certificado import CertificadoA1
 from freedfe.distribuicao.estado import relogio_utc
@@ -52,6 +54,24 @@ from freedfe.nfse.modelo import (
 )
 from freedfe.nfse.parametros import CacheParametros
 from freedfe.nfse.servico import ConfiguracaoNfseLocal
+from freedfe.pdf.danfse import (
+    OPCAO_SIMPLES,
+    REGIME_APURACAO,
+    REGIME_ESPECIAL,
+    RETENCAO_ISSQN,
+    TRACO,
+    TRIBUTACAO_ISSQN,
+    Bloco,
+    Campo,
+    DadosDanfse,
+    GeradorDanfse,
+    _carregar_reportlab,
+    formatar_cep,
+    formatar_data,
+    formatar_documento,
+    formatar_moeda,
+    formatar_percentual,
+)
 from freedfe.tipos import FUSO_BRASILIA, Ambiente
 
 from fiscal.persistencia.fabrica import Persistencia
@@ -626,3 +646,490 @@ def _consultar_contribuinte(servico, codigo_municipio):
             "Não foi possível obter as retenções e benefícios do contribuinte agora; "
             "o convênio foi verificado mesmo assim."
         ]
+
+
+# -- DANFSe de rascunho ------------------------------------------------------------------
+
+
+MARCA_DAGUA_RASCUNHO = "RASCUNHO - SEM VALOR FISCAL"
+
+
+def _campo(rotulo, valor=None, peso=1.0, destaque=False):
+    texto_valor = str(valor) if valor not in (None, "") else TRACO
+    return Campo(rotulo, texto_valor, peso, destaque)
+
+
+def _moeda_str(valor):
+    return "" if valor in (None, "") else formatar_moeda(str(valor))
+
+
+def _texto_endereco(pessoa):
+    partes = [
+        pessoa.get("logradouro"),
+        pessoa.get("numero"),
+        pessoa.get("complemento"),
+        pessoa.get("bairro"),
+    ]
+    return ", ".join(str(p).strip() for p in partes if p)
+
+
+def _documento_pessoa(pessoa):
+    doc = pessoa.get("documento") or ""
+    if pessoa.get("tipo") in ("pf", "pj") and doc:
+        return formatar_documento(doc)
+    return pessoa.get("nif") or ""
+
+
+def _codigo_cep_pessoa(pessoa):
+    if pessoa.get("pais") or pessoa.get("codigo_postal") or pessoa.get("cidade"):
+        return " / ".join(p for p in (pessoa.get("pais"), pessoa.get("codigo_postal")) if p)
+    return " / ".join(
+        p for p in (pessoa.get("codigo_municipio"), formatar_cep(pessoa.get("cep"))) if p
+    )
+
+
+def _bloco_parte_rascunho(titulo, pessoa, municipio_label, ausente):
+    if not pessoa:
+        return Bloco(titulo, mensagem=ausente)
+    return Bloco(
+        titulo,
+        [
+            [
+                _campo("CNPJ / CPF / NIF", _documento_pessoa(pessoa)),
+                _campo("Indicador Municipal (Inscrição)", pessoa.get("inscricao_municipal")),
+                _campo("Telefone", pessoa.get("telefone")),
+            ],
+            [
+                _campo("Nome / Nome Empresarial", pessoa.get("nome"), 2),
+                _campo("Município / Sigla UF", municipio_label),
+                _campo("Código IBGE / CEP", _codigo_cep_pessoa(pessoa)),
+            ],
+            [_campo("Endereço", _texto_endereco(pessoa), 3)],
+        ],
+    )
+
+
+class _GeradorDanfseRascunho(GeradorDanfse):
+    """Renderiza o DANFSe antes da emissão, sem QR Code e com marca d'água de rascunho."""
+
+    def gerar_rascunho_bytes(self, dados: DadosDanfse) -> bytes:
+        """Gera o PDF do DANFSe de rascunho em memória (``bytes``)."""
+        rl = _carregar_reportlab()
+        mm = rl["mm"]
+        largura, altura = rl["A4"]
+        saida = io.BytesIO()
+        documento = rl["BaseDocTemplate"](
+            saida,
+            pagesize=rl["A4"],
+            title="DANFSe (Rascunho)",
+            author="freenfse",
+            pageCompression=1 if self._comprimir else 0,
+        )
+        quadro = rl["Frame"](
+            self.MARGEM_MM * mm,
+            self.MARGEM_MM * mm,
+            largura - 2 * self.MARGEM_MM * mm,
+            altura - 2 * self.MARGEM_MM * mm,
+            leftPadding=0,
+            rightPadding=0,
+            topPadding=0,
+            bottomPadding=0,
+        )
+
+        def pagina(canvas, doc):
+            self._decorar_pagina_rascunho(rl, canvas, doc)
+
+        documento.addPageTemplates(
+            [rl["PageTemplate"](id="danfse_rascunho", frames=[quadro], onPage=pagina)]
+        )
+        largura_util = self.LARGURA_MM * mm
+        elementos = [
+            self._cabecalho_rascunho(rl, dados, largura_util),
+            self._identificacao_rascunho(rl, dados, largura_util),
+        ]
+        for bloco in dados.blocos:
+            elementos.append(
+                rl["KeepTogether"](
+                    [rl["Spacer"](1, 0.5 * mm), self._tabela_bloco(rl, bloco, largura_util)]
+                )
+            )
+        documento.build(elementos)
+        return saida.getvalue()
+
+    def _cabecalho_rascunho(self, rl: dict, dados: DadosDanfse, largura: float):
+        colors, mm = rl["colors"], rl["mm"]
+        centro = [
+            rl["Paragraph"]("DANFSe v2.0", self._estilo(rl, "t1", 9, True, alignment=1)),
+            rl["Paragraph"](
+                "Documento Auxiliar da NFS-e", self._estilo(rl, "t2", 9, True, alignment=1)
+            ),
+            rl["Paragraph"](
+                MARCA_DAGUA_RASCUNHO,
+                self._estilo(rl, "t3", 9, True, alignment=1, textColor=colors.Color(0.8, 0, 0)),
+            ),
+        ]
+        direita = [
+            rl["Paragraph"](
+                escape(dados.municipio or TRACO), self._estilo(rl, "d1", 8, alignment=2)
+            ),
+            rl["Paragraph"](
+                f"Ambiente gerador: {escape(dados.ambiente_gerador or TRACO)}",
+                self._estilo(rl, "d2", 6, alignment=2),
+            ),
+            rl["Paragraph"](
+                f"Tipo de ambiente: {escape(dados.tipo_ambiente)}",
+                self._estilo(rl, "d3", 6, alignment=2),
+            ),
+        ]
+        esquerda = rl["Paragraph"]("NFS-e", self._estilo(rl, "logo", 14, True))
+        tabela = rl["Table"](
+            [[esquerda, centro, direita]],
+            colWidths=[largura * 0.22, largura * 0.50, largura * 0.28],
+        )
+        tabela.setStyle(
+            rl["TableStyle"](
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.Color(0.95, 0.95, 0.95)),
+                    ("BOX", (0, 0), (-1, -1), 0.5, colors.black),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2 * mm),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2 * mm),
+                ]
+            )
+        )
+        return tabela
+
+    def _identificacao_rascunho(self, rl: dict, dados: DadosDanfse, largura: float):
+        colors, mm = rl["colors"], rl["mm"]
+        largura_aviso = 48 * mm
+        interno = self._tabela_campos(
+            rl, dados.identificacao, largura - largura_aviso, rotulo_caixa_alta=True
+        )
+        titulo_aviso = rl["Paragraph"]("RASCUNHO", self._estilo(rl, "av_t", 10, True, alignment=1))
+        texto_aviso = rl["Paragraph"](
+            "Documento sem valor fiscal. Ainda não transmitido à Sefin Nacional.",
+            self._estilo(rl, "av_p", 6.5, alignment=1),
+        )
+        celula_aviso = rl["Table"](
+            [[titulo_aviso], [texto_aviso]], colWidths=[largura_aviso - 2 * mm]
+        )
+        celula_aviso.setStyle(
+            rl["TableStyle"](
+                [
+                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        tabela = rl["Table"](
+            [[interno, celula_aviso]], colWidths=[largura - largura_aviso, largura_aviso]
+        )
+        tabela.setStyle(
+            rl["TableStyle"](
+                [
+                    ("BOX", (0, 0), (-1, -1), 0.5, colors.black),
+                    ("LINEBEFORE", (1, 0), (1, -1), 0.5, colors.black),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("TOPPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
+        )
+        return tabela
+
+    @staticmethod
+    def _decorar_pagina_rascunho(rl: dict, canvas, doc) -> None:
+        mm, colors = rl["mm"], rl["colors"]
+        largura, altura = rl["A4"]
+        canvas.saveState()
+        canvas.setLineWidth(1)
+        canvas.rect(1.75 * mm, 1.75 * mm, largura - 3.5 * mm, altura - 3.5 * mm)
+        canvas.setFillColor(colors.Color(0.60, 0.60, 0.60, alpha=0.45))
+        canvas.setFont("Helvetica-Bold", 38)
+        canvas.translate(largura / 2, altura / 2)
+        canvas.rotate(52)
+        canvas.drawCentredString(0, 0, MARCA_DAGUA_RASCUNHO)
+        canvas.restoreState()
+        canvas.saveState()
+        canvas.setFillColor(colors.HexColor("#666666"))
+        canvas.setFont("Helvetica", 5.5)
+        canvas.drawString(
+            4 * mm,
+            2.7 * mm,
+            "Prévia de rascunho - sem valor fiscal. Gerado pelo freenfse.",
+        )
+        canvas.drawRightString(largura - 4 * mm, 2.7 * mm, f"Página {doc.page}")
+        canvas.restoreState()
+
+
+def gerar_danfse_rascunho(dados, *, comprimir=True):
+    """Gera o PDF do DANFSe para uma nota em rascunho ou prévia, com marca d'água fiscal."""
+    ambiente = Ambiente.PRODUCAO if dados.get("ambiente_producao") else Ambiente.HOMOLOGACAO
+    prestador = dados["prestador"]
+    servico = dados["servico"]
+    totais = dados["totais"]
+    ibs_cbs = dados.get("ibs_cbs")
+    aliquota_info = dados.get("aliquota_issqn") or {}
+    competencia_iso = dados["competencia"]
+
+    identificacao = [
+        [_campo("CHAVE DE ACESSO DA NFS-E", "Não emitida (rascunho)", 4)],
+        [
+            _campo("NÚMERO DA NFS-E"),
+            _campo("COMPETÊNCIA DA NFS-E", formatar_data(competencia_iso)),
+            _campo("DATA E HORA DA EMISSÃO DA NFS-E"),
+        ],
+        [
+            _campo("NÚMERO DA DPS", dados.get("numero_dps")),
+            _campo("SÉRIE DA DPS", dados.get("serie")),
+            _campo("DATA E HORA DA EMISSÃO DA DPS"),
+        ],
+        [
+            _campo("EMITENTE DA NFS-E", "Prestador", destaque=True),
+            _campo("SITUAÇÃO DA NFS-E", "Rascunho (sem valor fiscal)"),
+            _campo("FINALIDADE", "NFS-e regular"),
+        ],
+    ]
+
+    bloco_prestador = Bloco(
+        "PRESTADOR / FORNECEDOR",
+        [
+            [
+                _campo("CNPJ / CPF / NIF", formatar_documento(prestador.get("cnpj"))),
+                _campo("Indicador Municipal (Inscrição)", prestador.get("inscricao_municipal")),
+                _campo("Telefone", prestador.get("telefone")),
+            ],
+            [
+                _campo("Nome / Nome Empresarial", prestador.get("nome"), 2),
+                _campo("Município / Sigla UF", dados.get("municipio_emissor")),
+                _campo("Código IBGE / CEP", prestador.get("codigo_municipio")),
+            ],
+            [
+                _campo("Endereço", prestador.get("endereco"), 2),
+                _campo(
+                    "Simples Nacional na Data de Competência",
+                    OPCAO_SIMPLES.get(str(prestador.get("opcao_simples") or ""), ""),
+                ),
+                _campo(
+                    "Regime de Apuração Tributária pelo SN",
+                    REGIME_APURACAO.get(str(prestador.get("regime_apuracao_simples") or ""), ""),
+                ),
+            ],
+        ],
+    )
+
+    bloco_tomador = _bloco_parte_rascunho(
+        "TOMADOR / ADQUIRENTE DA OPERAÇÃO",
+        dados.get("tomador"),
+        dados.get("municipio_tomador"),
+        "TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e",
+    )
+
+    destinatario = dados.get("destinatario")
+    if destinatario:
+        bloco_destinatario = _bloco_parte_rascunho(
+            "DESTINATÁRIO DA OPERAÇÃO",
+            destinatario,
+            dados.get("municipio_destinatario"),
+            "",
+        )
+    elif ibs_cbs and ibs_cbs.get("indicador_destinatario") == 0:
+        bloco_destinatario = Bloco(
+            "DESTINATÁRIO DA OPERAÇÃO",
+            mensagem="O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO",
+        )
+    else:
+        bloco_destinatario = Bloco(
+            "DESTINATÁRIO DA OPERAÇÃO",
+            mensagem="DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NO RASCUNHO",
+        )
+
+    codigos = " / ".join(
+        p
+        for p in (
+            servico.get("codigo_tributacao_nacional"),
+            servico.get("codigo_tributacao_municipal"),
+        )
+        if p
+    )
+    nbs = servico.get("nbs") or ""
+    if len(nbs) == 9:
+        nbs = f"{nbs[0]}.{nbs[1:5]}.{nbs[5:7]}.{nbs[7:]}"
+    bloco_servico = Bloco(
+        "SERVIÇO PRESTADO",
+        [
+            [
+                _campo("Código de Tributação Nacional / Municipal", codigos, 2),
+                _campo("Código da NBS", nbs),
+                _campo("Local da Prestação", dados.get("municipio_prestacao")),
+            ],
+            [_campo("Descrição do Serviço", servico.get("descricao"), 4)],
+        ],
+    )
+
+    aliquota_enviada = (
+        formatar_percentual(str(totais["aliquota_iss"]))
+        if aliquota_info.get("envia") and totais.get("aliquota_iss") not in (None, "")
+        else ""
+    )
+    valor_iss = (
+        formatar_moeda(str(totais["valor_iss"]))
+        if totais.get("aliquota_iss") not in (None, "")
+        else ""
+    )
+    retencao = RETENCAO_ISSQN["2"] if totais.get("iss_retido") else RETENCAO_ISSQN["1"]
+    bloco_issqn = Bloco(
+        "TRIBUTAÇÃO MUNICIPAL (ISSQN)",
+        [
+            [
+                _campo("Tipo de Tributação do ISSQN", TRIBUTACAO_ISSQN["1"], 1.5),
+                _campo(
+                    "Município / País da Incidência do ISSQN",
+                    dados.get("municipio_incidencia"),
+                    1.5,
+                ),
+                _campo(
+                    "Regime Especial de Tributação",
+                    REGIME_ESPECIAL.get(str(prestador.get("regime_especial", 0)), ""),
+                ),
+                _campo("Tipo de Imunidade do ISSQN"),
+            ],
+            [
+                _campo("Total Deduções/Reduções", _moeda_str(totais.get("deducao"))),
+                _campo(
+                    "Desconto Incondicionado",
+                    _moeda_str(totais.get("desconto_incondicionado")),
+                ),
+                _campo("BC ISSQN", _moeda_str(totais.get("base_calculo"))),
+                _campo("Alíquota Aplicada", aliquota_enviada),
+            ],
+            [
+                _campo("Retenção do ISSQN", retencao, 2),
+                _campo("ISSQN Apurado", valor_iss, 2),
+            ],
+        ],
+    )
+
+    linhas_fed = [
+        [
+            _campo("IRRF", _moeda_str(totais.get("retencao_irrf"))),
+            _campo("Contribuição Previdenciária - Retida", _moeda_str(totais.get("retencao_inss"))),
+            _campo("Contribuições Sociais - Retidas", _moeda_str(totais.get("retencao_csll"))),
+        ],
+        [
+            _campo("PIS - Débito Apuração Própria"),
+            _campo("COFINS - Débito Apuração Própria"),
+            _campo("Descrição Contrib. Sociais - Retidas"),
+        ],
+    ]
+    bloco_federal = Bloco("TRIBUTAÇÃO FEDERAL (EXCETO CBS)", linhas_fed)
+
+    bloco_ibs = None
+    if ibs_cbs:
+        cst_classe = " / ".join(
+            p for p in (servico.get("cst_ibs_cbs"), servico.get("c_class_trib")) if p
+        )
+        operacao = " / ".join(
+            p
+            for p in (
+                ibs_cbs.get("codigo_indicador_operacao"),
+                dados.get("codigo_municipio_incidencia"),
+                dados.get("municipio_incidencia"),
+            )
+            if p
+        )
+        bloco_ibs = Bloco(
+            "TRIBUTAÇÃO IBS / CBS (ESTIMATIVA SEM APURAÇÃO DA SEFIN)",
+            [
+                [
+                    _campo("CST / cClassTrib", cst_classe),
+                    _campo("Indicador de Operação / Município de Incidência", operacao, 3),
+                ],
+                [
+                    _campo(
+                        "Observação",
+                        "Alíquotas e valores de IBS/CBS são apurados pela Sefin Nacional no "
+                        "momento da emissão.",
+                        4,
+                    )
+                ],
+            ],
+        )
+
+    bloco_total = Bloco(
+        "VALOR TOTAL DA NFS-e",
+        [
+            [
+                _campo("Valor da Operação / Serviço", _moeda_str(totais.get("valor_servico"))),
+                _campo(
+                    "Desconto Incondicionado", _moeda_str(totais.get("desconto_incondicionado"))
+                ),
+                _campo("Desconto Condicionado", _moeda_str(totais.get("desconto_condicionado"))),
+            ],
+            [
+                _campo(
+                    "Total das Retenções (ISSQN / Federais)",
+                    _moeda_str(totais.get("total_retencoes")),
+                ),
+                _campo(
+                    "Valor Líquido da NFS-e", _moeda_str(totais.get("valor_liquido")), destaque=True
+                ),
+            ],
+        ],
+    )
+
+    notas_comp = []
+    if dados.get("informacoes_complementares"):
+        notas_comp.append(dados["informacoes_complementares"])
+    if dados.get("chave_substituida"):
+        notas_comp.append(f"NFS-e Subst.: {dados['chave_substituida']}")
+    simples_pct = dados.get("percentual_total_tributos_simples")
+    if simples_pct not in (None, ""):
+        notas_comp.append(
+            "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: "
+            f"Simples Nacional: {formatar_percentual(str(simples_pct))}"
+        )
+    else:
+        notas_comp.append("Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Não informado")
+    bloco_comp = Bloco(
+        "INFORMAÇÕES COMPLEMENTARES",
+        [[Campo("Informações Complementares", "\n".join(notas_comp))]],
+    )
+
+    blocos = [
+        b
+        for b in (
+            bloco_prestador,
+            bloco_tomador,
+            bloco_destinatario,
+            bloco_servico,
+            bloco_issqn,
+            bloco_federal,
+            bloco_ibs,
+            bloco_total,
+            bloco_comp,
+        )
+        if b is not None
+    ]
+    dados_danfse = DadosDanfse(
+        chave="",
+        numero="",
+        emissao="",
+        competencia=formatar_data(competencia_iso),
+        serie_numero_dps=f"{dados.get('serie') or TRACO} / {dados.get('numero_dps') or TRACO}",
+        ambiente=ambiente,
+        municipio=dados.get("municipio_emissor") or "",
+        ambiente_gerador="Prévia local (não transmitida)",
+        tipo_ambiente=(
+            "Produção" if ambiente is Ambiente.PRODUCAO else "Produção restrita (homologação)"
+        ),
+        identificacao=identificacao,
+        blocos=blocos,
+    )
+    return _GeradorDanfseRascunho(comprimir=comprimir).gerar_rascunho_bytes(dados_danfse)

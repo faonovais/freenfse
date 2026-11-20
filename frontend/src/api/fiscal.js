@@ -43,6 +43,8 @@ export const notas = {
   prontidao: () => http(`${BASE}/notas/prontidao/`),
   /** Calcula e valida sem gravar nada: é a conferência antes de enviar. */
   previa: (corpo) => http(`${BASE}/notas/previa/`, { metodo: 'POST', corpo }),
+  /** Gera a prévia em PDF do DANFSe (com marca d'água de rascunho) antes de gravar a nota. */
+  previaDanfse: (corpo) => baixarBinario(`${BASE}/notas/previa-danfse/`, { metodo: 'POST', corpo }),
   criar: (corpo) => http(`${BASE}/notas/`, { metodo: 'POST', corpo }),
   alterar: (id, corpo) => http(`${BASE}/notas/${id}/`, { metodo: 'PATCH', corpo }),
   /** Coloca a nota em envio (assíncrono): a tela acompanha a situação. */
@@ -53,6 +55,7 @@ export const notas = {
   substituir: (id, corpo) => http(`${BASE}/notas/${id}/substituir/`, { metodo: 'POST', corpo }),
   baixarXml: (id) => baixarBinario(`${BASE}/notas/${id}/xml/`),
   baixarDanfse: (id) => baixarBinario(`${BASE}/notas/${id}/danfse/`),
+  baixarDanfseRascunho: (id) => baixarBinario(`${BASE}/notas/${id}/danfse-rascunho/`),
   dashboard: () => http(`${BASE}/notas/dashboard/`),
 }
 

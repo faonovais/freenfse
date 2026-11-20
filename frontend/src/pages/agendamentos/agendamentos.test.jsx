@@ -868,6 +868,30 @@ describe('Rascunhos', () => {
     expect(within(modelo).getByText(/Modelo “Mensalidade”/)).toBeInTheDocument()
     expect(within(manual).getByText(/Criado à mão/)).toBeInTheDocument()
     expect(within(agendado).getByRole('link', { name: 'Editar' })).toHaveAttribute('href', '/fiscal/notas/40/editar')
+    expect(within(agendado).getByRole('button', { name: 'DANFSe (rascunho)' })).toBeInTheDocument()
+  })
+
+  it('abre o DANFSe de rascunho direto da lista de rascunhos', async () => {
+    const abrirJanela = vi.spyOn(window, 'open').mockImplementation(() => ({}))
+    const criarUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:lista-rascunho')
+    try {
+      const { chamadas } = abrir('/agendamentos/rascunhos', {
+        [`GET ${B}/rascunhos/`]: { status: 200, dados: ITENS },
+        'GET /api/fiscal/notas/40/danfse-rascunho/': { status: 200, dados: null, blob: new Blob(['%PDF-1.4']) },
+      })
+
+      const lista = await screen.findByRole('list', { name: 'Rascunhos' })
+      const primeiraLinha = within(lista).getAllByRole('listitem')[0]
+      fireEvent.click(within(primeiraLinha).getByRole('button', { name: 'DANFSe (rascunho)' }))
+
+      await waitFor(() =>
+        expect(chamadas.some((c) => c.caminho === '/api/fiscal/notas/40/danfse-rascunho/')).toBe(true),
+      )
+      expect(abrirJanela).toHaveBeenCalledWith('blob:lista-rascunho', '_blank', 'noopener,noreferrer')
+    } finally {
+      abrirJanela.mockRestore()
+      criarUrl.mockRestore()
+    }
   })
 
   it('aprova em lote, mostra o resultado por item e acompanha até a Sefin responder', async () => {

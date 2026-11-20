@@ -14,6 +14,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
 import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
+import { abrirPdfBlob } from '../../utils/arquivo.js'
 import {
   dataHojeIso,
   formatarData,
@@ -446,20 +447,34 @@ export default function NotaForm() {
     setF((atual) => ({ ...atual, [campo]: valor }))
   }
 
-  async function conferir(evento) {
-    evento.preventDefault()
+  async function consultarDoFormulario(acao) {
     setOcupado(true)
     setErros({})
     setErroGeral('')
-    const resposta = await notas.previa({ ...corpoDe(f, !id ? modeloId : null), rascunho: id ? Number(id) : null })
+    const corpo = { ...corpoDe(f, !id ? modeloId : null), rascunho: id ? Number(id) : null }
+    const resposta = await acao(corpo)
     setOcupado(false)
     if (!resposta.ok) {
-      setPrevia(null)
       setErros(errosPorCampo(resposta))
       setErroGeral(mensagemErro(resposta))
+      return null
+    }
+    return resposta
+  }
+
+  async function conferir(evento) {
+    evento.preventDefault()
+    const resposta = await consultarDoFormulario(notas.previa)
+    if (!resposta) {
+      setPrevia(null)
       return
     }
     setPrevia(resposta.dados)
+  }
+
+  async function visualizarDanfse() {
+    const resposta = await consultarDoFormulario(notas.previaDanfse)
+    if (resposta) abrirPdfBlob(resposta.blob, 'danfse-rascunho.pdf')
   }
 
   /** Grava (cria ou corrige) o rascunho e devolve o id, ou `null` com o erro na tela. */
@@ -763,6 +778,9 @@ export default function NotaForm() {
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="botao" disabled={ocupado}>
             Conferir a nota
+          </button>
+          <button type="button" className="botao-leve" disabled={ocupado} onClick={visualizarDanfse}>
+            Visualizar DANFSe (rascunho)
           </button>
           <button type="button" className="botao-leve" disabled={ocupado} onClick={salvarRascunho}>
             Salvar rascunho

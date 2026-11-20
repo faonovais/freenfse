@@ -46,17 +46,45 @@ export async function http(url, { metodo = 'GET', corpo, cabecalhos = {}, semEmp
 }
 
 /**
- * Baixa um arquivo binário (por exemplo, o logo) com os mesmos cabeçalhos do `http()`.
- * Um `<img src>` não enviaria o X-Empresa, por isso a imagem é buscada aqui e exibida por URL local.
- * NUNCA lança: devolve `{ ok, status, blob }`.
+ * Baixa um arquivo binário (por exemplo, o logo ou um PDF) com os mesmos cabeçalhos do `http()`.
+ * Um `<img src>` não enviaria o X-Empresa, por isso o arquivo é buscado aqui e aberto por URL local.
+ * Aceita escrita (`POST` com corpo JSON e token CSRF) e tenta ler JSON de erro quando `!resposta.ok`.
+ * NUNCA lança: devolve `{ ok, status, blob }` (e `dados` quando o servidor envia JSON de erro).
  */
-export async function baixarBinario(url) {
-  const headers = {}
+export async function baixarBinario(url, { metodo = 'GET', corpo, cabecalhos = {} } = {}) {
+  const headers = { ...cabecalhos }
+  if (!METODOS_SEM_ESCRITA.has(metodo)) {
+    const csrf = lerCookie('csrftoken')
+    if (csrf) headers['X-CSRFToken'] = csrf
+  }
   const empresa = obterEmpresaAtiva()
   if (empresa) headers['X-Empresa'] = String(empresa)
+
+  let body
+  if (corpo instanceof FormData) {
+    body = corpo
+  } else if (corpo !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(corpo)
+  }
+
   try {
-    const resposta = await fetch(url, { method: 'GET', headers, credentials: 'same-origin' })
-    return { ok: resposta.ok, status: resposta.status, blob: resposta.ok ? await resposta.blob() : null }
+    const resposta = await fetch(url, { method: metodo, headers, body, credentials: 'same-origin' })
+    if (resposta.ok) {
+      return { ok: true, status: resposta.status, blob: await resposta.blob() }
+    }
+    let dados = null
+    try {
+      dados = await resposta.json()
+    } catch {
+      // erro sem corpo JSON
+    }
+    return {
+      ok: false,
+      status: resposta.status,
+      blob: null,
+      ...(dados !== null ? { dados } : {}),
+    }
   } catch {
     return { ok: false, status: 0, blob: null }
   }

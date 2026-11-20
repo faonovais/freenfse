@@ -165,6 +165,7 @@ class NfseDetalheSerializer(NfseListaSerializer):
             "baixar_xml": bool(nfse.xml_nfse),
             "danfse": situacao
             in (Nfse.Situacao.AUTORIZADA, Nfse.Situacao.CANCELADA, Nfse.Situacao.SUBSTITUIDA),
+            "danfse_rascunho": situacao in (Nfse.Situacao.RASCUNHO, Nfse.Situacao.REJEITADA),
         }
 
 
@@ -237,9 +238,11 @@ class NotaViewSet(viewsets.GenericViewSet):
         "conferir": "nfse.consultar",
         "xml": "nfse.consultar",
         "danfse": "nfse.consultar",
+        "danfse_rascunho": "nfse.consultar",
         "create": "nfse.emitir",
         "partial_update": "nfse.emitir",
         "previa": "nfse.emitir",
+        "previa_danfse": "nfse.emitir",
         "emitir": "nfse.emitir",
         "cancelar": "nfse.cancelar",
         "substituir": "nfse.substituir",
@@ -413,9 +416,7 @@ class NotaViewSet(viewsets.GenericViewSet):
         dados["destinatario_modelo"] = modelo.destinatario_id
         return modelo
 
-    @action(detail=False, methods=["post"])
-    def previa(self, request):
-        """Calcula e valida a nota **sem gravar nada**: é a conferência antes de enviar."""
+    def _preparar_da_entrada(self, request):
         dados = self._entrada(request, com_rascunho=True, com_modelo=True)
         rascunho = self.get_queryset().filter(pk=dados.pop("rascunho", None)).first()
         if rascunho is not None:
@@ -430,9 +431,14 @@ class NotaViewSet(viewsets.GenericViewSet):
         else:
             self._aplicar_modelo(dados)
         try:
-            preparo = servico_nfse.preparar(dados)
+            return servico_nfse.preparar(dados)
         except servico_nfse.ErroDeNota as erro:
             raise serializers.ValidationError(erro.erros) from None
+
+    @action(detail=False, methods=["post"])
+    def previa(self, request):
+        """Calcula e valida a nota **sem gravar nada**: é a conferência antes de enviar."""
+        preparo = self._preparar_da_entrada(request)
         return Response(
             {
                 "tomador": preparo.tomador,
@@ -447,6 +453,15 @@ class NotaViewSet(viewsets.GenericViewSet):
                 "bloqueios": [b.para_dict() for b in servico_bloqueios.verificar_prontidao()],
             }
         )
+
+    @action(detail=False, methods=["post"], url_path="previa-danfse")
+    def previa_danfse(self, request):
+        """Gera a prévia em PDF do DANFSe (rascunho sem valor fiscal) antes de gravar."""
+        preparo = self._preparar_da_entrada(request)
+        pdf = emissao.gerar_danfse_rascunho(request.empresa, preparo=preparo)
+        resposta = HttpResponse(pdf, content_type="application/pdf")
+        resposta["Content-Disposition"] = 'inline; filename="danfse-rascunho.pdf"'
+        return resposta
 
     def create(self, request):
         """Cria o rascunho (com cópia dos dados do tomador e do serviço)."""
@@ -627,6 +642,18 @@ class NotaViewSet(viewsets.GenericViewSet):
             return _erro("danfse_indisponivel", str(erro))
         resposta = HttpResponse(pdf, content_type="application/pdf")
         resposta["Content-Disposition"] = f'inline; filename="danfse-{nfse.chave}.pdf"'
+        return resposta
+
+    @action(detail=True, methods=["get"], url_path="danfse-rascunho")
+    def danfse_rascunho(self, request, pk=None):
+        """DANFSe em PDF de uma nota ainda não emitida (marca d'água de rascunho)."""
+        nfse = self.get_object()
+        try:
+            pdf = emissao.gerar_danfse_rascunho(request.empresa, nfse=nfse)
+        except emissao.ErroDeEmissao as erro:
+            return _erro("danfse_indisponivel", str(erro))
+        resposta = HttpResponse(pdf, content_type="application/pdf")
+        resposta["Content-Disposition"] = f'inline; filename="danfse-rascunho-{nfse.pk}.pdf"'
         return resposta
 
 
