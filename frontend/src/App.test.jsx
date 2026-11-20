@@ -245,7 +245,7 @@ describe('layout e empresa ativa por aba', () => {
     expect(chamadas.some((chamada) => chamada.caminho === '/api/fiscal/logo/claro/')).toBe(false)
   })
 
-  it('mantém título, logo e seletor alinhados na mesma linha sem quebrar a linha interna', async () => {
+  it('organiza título, logo, área da empresa e área do usuário com quebra responsiva em telas menores sem sobreposição', async () => {
     const empresaNomeLongo = {
       ...EMPRESA_A,
       razao_social: 'Empresa Alfa com Razão Social Muito Longa Para Caber Sem Truncar Ltda',
@@ -269,12 +269,13 @@ describe('layout e empresa ativa por aba', () => {
     const areaEmpresa = screen.getByLabelText('Empresa em operação')
     const seletor = screen.getByRole('combobox', { name: 'Empresa ativa' })
 
-    expect(linhaExterna).toHaveClass('md:flex-nowrap')
+    expect(linhaExterna).toHaveClass('flex-wrap', 'xl:flex-nowrap')
     expect(imagem).toHaveClass('shrink-0')
-    expect(areaEmpresa.parentElement).not.toHaveClass('flex-wrap')
+    expect(areaEmpresa.parentElement).toHaveClass('min-w-0', 'basis-full', 'flex-wrap', 'xl:basis-auto', 'xl:flex-1', 'xl:flex-nowrap')
     expect(areaEmpresa).toHaveClass('min-w-0', 'truncate')
     expect(seletor).toHaveClass('overflow-hidden')
     expect(seletor.firstElementChild).toHaveClass('min-w-0', 'flex-1', 'truncate')
+    expect(screen.getByRole('main')).toHaveClass('min-w-0')
   })
 
   it('mostra Nome para exibição como rótulo principal e razão social com CNPJ como detalhe no seletor', async () => {

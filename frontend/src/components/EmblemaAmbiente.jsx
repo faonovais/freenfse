@@ -8,7 +8,7 @@ export default function EmblemaAmbiente({ ambiente }) {
   return (
     <span
       role="status"
-      className="rounded border border-estado-atencao px-2 py-0.5 text-xs font-semibold text-estado-atencao"
+      className="inline-block whitespace-nowrap rounded border border-estado-atencao px-2 py-0.5 text-xs font-semibold text-estado-atencao"
     >
       Produção restrita
     </span>
