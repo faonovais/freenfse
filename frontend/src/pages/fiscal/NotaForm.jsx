@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { modelos as apiModelos } from '../../api/agendamentos.js'
 import { pessoas as apiPessoas, servicos as apiServicos } from '../../api/cadastros.js'
 import { notas } from '../../api/fiscal.js'
 import Aviso from '../../components/Aviso.jsx'
@@ -9,10 +10,17 @@ import CampoSelecao from '../../components/CampoSelecao.jsx'
 import NomeDoMunicipio from '../../components/NomeDoMunicipio.jsx'
 import SelectBusca from '../../components/SelectBusca.jsx'
 import SeletorMunicipio from '../../components/SeletorMunicipio.jsx'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
 import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
-import { formatarData, primeiroDiaDoMes } from '../../utils/formatar.js'
+import {
+  dataHojeIso,
+  formatarData,
+  primeiroDiaDoMes,
+  primeiroDiaDoMesAnterior,
+  renderizarTextoModelo,
+} from '../../utils/formatar.js'
 import { BloqueiosDeEmissao } from './Notas.jsx'
 import { AMBIENTES, dinheiro } from './situacoes.js'
 
@@ -69,9 +77,10 @@ function ibsCbsDe(f) {
 }
 
 /** Corpo da API: campos numéricos vazios vão como nulos. */
-function corpoDe(f) {
+function corpoDe(f, modeloId = null) {
   const numero = (valor) => (valor === '' ? null : valor)
   return {
+    ...(modeloId != null ? { modelo: modeloId } : {}),
     tomador: f.tomador,
     servico: f.servico,
     competencia: f.competencia,
@@ -200,14 +209,54 @@ function Previa({ previa, ambiente, leiauteDescricao }) {
   )
 }
 
+function servicoVigentePara(lista, idOriginal, nomeOriginal) {
+  if (!idOriginal) return null
+  if (lista.some((s) => s.id === idOriginal)) return idOriginal
+  const porNome = nomeOriginal
+    ? lista.find((s) => s.nome?.toLowerCase() === nomeOriginal.toLowerCase())
+    : null
+  return porNome ? porNome.id : idOriginal
+}
+
+function formularioDoModelo(modelo) {
+  const competencia =
+    modelo.competencia_padrao === 'mes_anterior' ? primeiroDiaDoMesAnterior() : primeiroDiaDoMes()
+  const valores = modelo.valores ?? {}
+  return {
+    ...vazio(),
+    tomador: modelo.tomador ?? null,
+    servico: modelo.servico ?? null,
+    competencia,
+    valor: valores.servico ?? '',
+    desconto_incondicionado: valores.desconto_incondicionado ?? '',
+    desconto_condicionado: valores.desconto_condicionado ?? '',
+    deducao_valor: valores.deducao_valor ?? '',
+    deducao_percentual: valores.deducao_percentual ?? '',
+    informacoes: renderizarTextoModelo(modelo.informacoes_complementares ?? '', {
+      competencia,
+      dataExecucao: dataHojeIso(),
+    }),
+    percentual_simples: modelo.percentual_total_tributos_simples ?? '',
+    indicador_operacao: '',
+    indicador_destinatario: '',
+    municipio_prestacao: '',
+    destinatario: null,
+  }
+}
+
 export default function NotaForm() {
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
   const navegar = useNavigate()
   const confirmar = useConfirmacao()
+  const { temPermissao } = useAuth()
+  const modeloParamInicial = !id ? Number(searchParams.get('modelo') || 0) || null : null
   const [f, setF] = useState(vazio)
   const [inicial, setInicial] = useState(f)
   const [pessoas, setPessoas] = useState([])
   const [servicos, setServicos] = useState([])
+  const [modelosDisponiveis, setModelosDisponiveis] = useState([])
+  const [modeloId, setModeloId] = useState(null)
   const [prontidao, setProntidao] = useState(null)
   const [padroesDoModelo, setPadroesDoModelo] = useState(null) // o que o modelo do rascunho definia
   const [municipioDoModelo, setMunicipioDoModelo] = useState('') // município da prestação que o modelo definia
@@ -219,8 +268,26 @@ export default function NotaForm() {
   const [concluido, setConcluido] = useState(false)
   const [destino, setDestino] = useState(null)
   const [carregandoNota, setCarregandoNota] = useState(Boolean(id))
+  const servicoBaseDoModeloRef = useRef(null)
+  const aplicouModeloUrlRef = useRef(false)
+  const servicosRef = useRef(servicos)
+  const competenciaAtualRef = useRef(f.competencia)
+  const salvarRascunhoAoSairRef = useRef(null)
+  const salvarRascunhoAoSairEstavel = useCallback(() => salvarRascunhoAoSairRef.current?.(), [])
 
-  useFormularioSujo(!concluido && JSON.stringify(f) !== JSON.stringify(inicial))
+  useFormularioSujo(
+    !concluido && JSON.stringify(f) !== JSON.stringify(inicial),
+    'Há alterações não salvas. Deseja sair sem salvar ou guardar um rascunho antes?',
+    { aoSalvarRascunho: salvarRascunhoAoSairEstavel },
+  )
+
+  useEffect(() => {
+    servicosRef.current = servicos
+  }, [servicos])
+
+  useEffect(() => {
+    competenciaAtualRef.current = f.competencia
+  }, [f.competencia])
 
   // Só navega depois de o formulário deixar de estar "sujo" (senão o bloqueio de saída pergunta).
   useEffect(() => {
@@ -237,6 +304,65 @@ export default function NotaForm() {
       ativo = false
     }
   }, [])
+
+  const aplicarModelo = useCallback((modelo, { marcarInicial = false } = {}) => {
+    if (!modelo) return
+    const preenchido = formularioDoModelo(modelo)
+    if (preenchido.competencia === competenciaAtualRef.current && servicosRef.current.length > 0) {
+      preenchido.servico = servicoVigentePara(servicosRef.current, modelo.servico, modelo.servico_nome)
+    }
+    servicoBaseDoModeloRef.current = modelo.servico ? { id: modelo.servico, nome: modelo.servico_nome } : null
+    setPadroesDoModelo({
+      codigo_indicador_operacao: modelo.ibs_cbs_indicador_operacao || '',
+      indicador_destinatario: modelo.ibs_cbs_indicador_destinatario ?? null,
+    })
+    setMunicipioDoModelo(modelo.codigo_municipio_prestacao ?? '')
+    setDestinatarioDoModelo(modelo.destinatario ?? null)
+    setModeloId(modelo.id)
+    setPrevia(null)
+    setErros({})
+    setErroGeral('')
+    setF(preenchido)
+    if (marcarInicial) setInicial(preenchido)
+  }, [])
+
+  function limparModelo() {
+    servicoBaseDoModeloRef.current = null
+    setModeloId(null)
+    setPadroesDoModelo(null)
+    setMunicipioDoModelo('')
+    setDestinatarioDoModelo(null)
+    setPrevia(null)
+    setErros({})
+    setF(vazio())
+  }
+
+  useEffect(() => {
+    if (id) return undefined
+    let ativo = true
+    apiModelos.listar().then(async (r) => {
+      if (!ativo) return
+      const lista = r.ok ? (Array.isArray(r.dados) ? r.dados : (r.dados?.results ?? [])) : []
+      const ativos = lista.filter((m) => m.ativo)
+      let escolhido = modeloParamInicial ? ativos.find((m) => m.id === modeloParamInicial) : null
+      if (!escolhido && modeloParamInicial) {
+        const detalhe = await apiModelos.obter(modeloParamInicial)
+        if (ativo && detalhe.ok && detalhe.dados?.ativo) {
+          escolhido = detalhe.dados
+          ativos.unshift(escolhido)
+        }
+      }
+      if (!ativo) return
+      setModelosDisponiveis(ativos)
+      if (escolhido && !aplicouModeloUrlRef.current) {
+        aplicouModeloUrlRef.current = true
+        aplicarModelo(escolhido, { marcarInicial: true })
+      }
+    })
+    return () => {
+      ativo = false
+    }
+  }, [id, modeloParamInicial, aplicarModelo])
 
   useEffect(() => {
     if (!id) return undefined
@@ -264,7 +390,16 @@ export default function NotaForm() {
   useEffect(() => {
     let ativo = true
     apiServicos.listar({ vigente_em: f.competencia, ativo: 'true' }).then((r) => {
-      if (ativo && r.ok) setServicos(r.dados.results ?? r.dados)
+      if (!ativo || !r.ok) return
+      const lista = r.dados.results ?? r.dados
+      setServicos(lista)
+      const base = servicoBaseDoModeloRef.current
+      if (base) {
+        setF((atual) => {
+          const resolvido = servicoVigentePara(lista, atual.servico, base.nome)
+          return resolvido === atual.servico ? atual : { ...atual, servico: resolvido }
+        })
+      }
     })
     return () => {
       ativo = false
@@ -298,7 +433,7 @@ export default function NotaForm() {
     setOcupado(true)
     setErros({})
     setErroGeral('')
-    const resposta = await notas.previa({ ...corpoDe(f), rascunho: id ? Number(id) : null })
+    const resposta = await notas.previa({ ...corpoDe(f, !id ? modeloId : null), rascunho: id ? Number(id) : null })
     setOcupado(false)
     if (!resposta.ok) {
       setPrevia(null)
@@ -311,7 +446,7 @@ export default function NotaForm() {
 
   /** Grava (cria ou corrige) o rascunho e devolve o id, ou `null` com o erro na tela. */
   async function gravar() {
-    const corpo = corpoDe(f)
+    const corpo = corpoDe(f, !id ? modeloId : null)
     const resposta = id ? await notas.alterar(id, corpo) : await notas.criar(corpo)
     if (!resposta.ok) {
       setErros(errosPorCampo(resposta))
@@ -320,6 +455,17 @@ export default function NotaForm() {
     }
     return resposta.dados.id
   }
+
+  async function salvarRascunhoAoSair() {
+    setOcupado(true)
+    const notaId = await gravar()
+    setOcupado(false)
+    return Boolean(notaId)
+  }
+
+  useEffect(() => {
+    salvarRascunhoAoSairRef.current = salvarRascunhoAoSair
+  })
 
   async function salvarRascunho() {
     setOcupado(true)
@@ -372,6 +518,37 @@ export default function NotaForm() {
       </div>
 
       <form onSubmit={conferir} aria-label="Dados da nota" className="mt-4 space-y-4 rounded border border-gray-200 p-4 dark:border-gray-800">
+        {!id && (temPermissao('agendamento.consultar') || modelosDisponiveis.length > 0) && (
+          <fieldset className="space-y-2 rounded border border-gray-200 p-3 dark:border-gray-800">
+            <legend className="px-1 text-sm font-medium">Modelo de NFS-e (opcional)</legend>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-60 flex-1">
+                <SelectBusca
+                  rotulo="Usar modelo de NFS-e"
+                  opcoes={modelosDisponiveis.map((m) => ({
+                    valor: m.id,
+                    rotulo: m.nome,
+                    detalhe: [m.tomador_nome, m.servico_nome].filter(Boolean).join(' · '),
+                  }))}
+                  valor={modeloId}
+                  aoMudar={(escolhidoId) => {
+                    const encontrado = modelosDisponiveis.find((m) => m.id === escolhidoId)
+                    if (encontrado) aplicarModelo(encontrado)
+                  }}
+                  placeholder="Escolha um modelo para preencher os campos"
+                  vazio="Nenhum modelo ativo disponível."
+                />
+              </div>
+              {modeloId !== null && (
+                <button type="button" className="botao-leve" onClick={limparModelo}>
+                  Limpar modelo
+                </button>
+              )}
+            </div>
+            {erros.modelo && <p className="text-xs text-estado-erro">{erros.modelo}</p>}
+          </fieldset>
+        )}
+
         <fieldset className="space-y-3">
           <legend className="text-sm">1. Quem contratou o serviço</legend>
           <SelectBusca
@@ -550,9 +727,14 @@ export default function NotaForm() {
         </fieldset>
 
         <Aviso tipo="erro">{erroGeral && Object.keys(erros).length === 0 ? erroGeral : ''}</Aviso>
-        <button type="submit" className="botao" disabled={ocupado}>
-          Conferir a nota
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className="botao" disabled={ocupado}>
+            Conferir a nota
+          </button>
+          <button type="button" className="botao-leve" disabled={ocupado} onClick={salvarRascunho}>
+            Salvar rascunho
+          </button>
+        </div>
       </form>
 
       {previa && (
@@ -561,9 +743,6 @@ export default function NotaForm() {
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="botao" disabled={ocupado || !podeEmitir} onClick={emitir}>
               Emitir nota
-            </button>
-            <button type="button" className="botao-leve" disabled={ocupado} onClick={salvarRascunho}>
-              Salvar rascunho
             </button>
           </div>
           {!podeEmitir && (

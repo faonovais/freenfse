@@ -493,3 +493,55 @@ def test_consulta_pode_conferir_mas_nao_emitir(api_de, empresa_a, sefin, fila):
 
     assert api_leitor.post(f"{NOTAS}{nota['id']}/emitir/").status_code == 403
     assert api_leitor.post(f"{NOTAS}{nota['id']}/conferir/").status_code == 200
+
+
+def test_criar_nota_com_modelo_registra_origem_heranca_e_recusa_invalido(
+    emissor, empresa_a, municipios_basicos
+):
+    from agendamentos.models import ModeloNfse, OrigemNfse
+
+    with schema_context(empresa_a.schema_name):
+        tomador, servico = criar_cadastros_de_teste()
+        servico.c_class_trib = "000001"
+        servico.cst_ibs_cbs = "000"
+        servico.nbs = "115021000"
+        servico.codigo_indicador_operacao = "100301"
+        servico.save()
+        modelo = ModeloNfse.objects.create(
+            nome="Modelo padrão",
+            ativo=True,
+            tomador=tomador,
+            servico=servico,
+            valores={"servico": "1500.00"},
+            ibs_cbs_indicador_operacao="050101",
+            ibs_cbs_indicador_destinatario=0,
+            codigo_municipio_prestacao="2101400",
+        )
+        inativo = ModeloNfse.objects.create(nome="Modelo inativo", ativo=False)
+
+    corpo = {
+        "modelo": modelo.pk,
+        "tomador": tomador.pk,
+        "servico": servico.pk,
+        "competencia": "2026-10-01",
+        "valores": {"servico": "1500.00"},
+    }
+    previa = emissor.post(f"{NOTAS}previa/", corpo)
+    assert previa.status_code == 200, previa.json()
+    assert previa.json()["ibs_cbs"]["codigo_indicador_operacao"] == "050101"
+    assert previa.json()["ibs_cbs"]["origens"]["codigo_indicador_operacao"] == "modelo"
+
+    criada = emissor.post(NOTAS, corpo)
+    assert criada.status_code == 201, criada.json()
+    dados = criada.json()
+    assert dados["complementos"]["ibs_cbs"]["codigo_indicador_operacao"] == "050101"
+    assert dados["complementos"]["municipio_prestacao_modelo"] == "2101400"
+
+    with schema_context(empresa_a.schema_name):
+        origem = OrigemNfse.objects.get(nfse_id=dados["id"])
+        assert origem.modelo_id == modelo.pk and origem.modelo_nome == "Modelo padrão"
+        aud = LogAuditoria.objects.filter(acao="nfse_rascunho_criado", alvo=f"nfse:{dados['id']}")
+        assert aud.get().detalhes == {"modelo": modelo.pk}
+
+    assert emissor.post(NOTAS, {**corpo, "modelo": inativo.pk}).status_code == 400
+    assert emissor.post(NOTAS, {**corpo, "modelo": 999999}).status_code == 400

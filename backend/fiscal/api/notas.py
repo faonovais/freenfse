@@ -15,6 +15,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Coalesce
+from django.db.transaction import atomic
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
@@ -22,6 +23,7 @@ from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
+from agendamentos.models import ModeloNfse, OrigemNfse
 from core.api.permissions import PermissaoPorOperacao
 from core.models import LogAuditoria
 from core.services import auditoria
@@ -193,6 +195,8 @@ class EntradaDeNota(serializers.Serializer):
     destinatario = serializers.IntegerField(required=False, allow_null=True)
     # Só na prévia: o rascunho que está sendo corrigido (para valer o que o modelo dele definia).
     rascunho = serializers.IntegerField(required=False, allow_null=True)
+    # Opcional na criação: modelo de NFS-e usado para preencher os padrões iniciais.
+    modelo = serializers.IntegerField(required=False, allow_null=True)
 
 
 class EntradaDeCancelamento(serializers.Serializer):
@@ -385,20 +389,37 @@ class NotaViewSet(viewsets.GenericViewSet):
 
     # -- rascunho ----------------------------------------------------------------------
 
-    def _entrada(self, request, *, com_rascunho=False):
+    def _entrada(self, request, *, com_rascunho=False, com_modelo=False):
         entrada = EntradaDeNota(data=request.data)
         entrada.is_valid(raise_exception=True)
         dados = dict(entrada.validated_data)
         if not com_rascunho:
             dados.pop("rascunho", None)  # só a prévia usa
+        if not com_modelo:
+            dados.pop("modelo", None)  # só criação/prévia usam
         return dados
+
+    def _aplicar_modelo(self, dados):
+        modelo_id = dados.pop("modelo", None)
+        if modelo_id is None:
+            return None
+        modelo = ModeloNfse.objects.filter(pk=modelo_id, ativo=True).first()
+        if modelo is None:
+            raise serializers.ValidationError(
+                {"modelo": "Modelo de NFS-e não encontrado ou inativo."}
+            )
+        dados["ibs_cbs_modelo"] = modelo.padroes_de_ibs_cbs()
+        dados["codigo_municipio_prestacao_modelo"] = modelo.codigo_municipio_prestacao
+        dados["destinatario_modelo"] = modelo.destinatario_id
+        return modelo
 
     @action(detail=False, methods=["post"])
     def previa(self, request):
         """Calcula e valida a nota **sem gravar nada**: é a conferência antes de enviar."""
-        dados = self._entrada(request, com_rascunho=True)
+        dados = self._entrada(request, com_rascunho=True, com_modelo=True)
         rascunho = self.get_queryset().filter(pk=dados.pop("rascunho", None)).first()
         if rascunho is not None:
+            dados.pop("modelo", None)
             # Corrigindo um rascunho: vale também o que o modelo dele definia quando ele nasceu.
             complementos = rascunho.complementos or {}
             dados["ibs_cbs_modelo"] = complementos.get("ibs_cbs_modelo")
@@ -406,6 +427,8 @@ class NotaViewSet(viewsets.GenericViewSet):
                 "municipio_prestacao_modelo"
             )
             dados["destinatario_modelo"] = complementos.get("destinatario_modelo")
+        else:
+            self._aplicar_modelo(dados)
         try:
             preparo = servico_nfse.preparar(dados)
         except servico_nfse.ErroDeNota as erro:
@@ -427,12 +450,25 @@ class NotaViewSet(viewsets.GenericViewSet):
 
     def create(self, request):
         """Cria o rascunho (com cópia dos dados do tomador e do serviço)."""
+        dados = self._entrada(request, com_modelo=True)
+        modelo = self._aplicar_modelo(dados)
         try:
-            nfse = servico_nfse.criar_rascunho(self._entrada(request), usuario=request.user)
+            with atomic():
+                nfse = servico_nfse.criar_rascunho(dados, usuario=request.user)
+                if modelo is not None:
+                    OrigemNfse.objects.create(
+                        nfse=nfse,
+                        modelo=modelo,
+                        modelo_nome=modelo.nome,
+                        email=modelo.sobreposicao_de_email(),
+                    )
         except servico_nfse.ErroDeNota as erro:
             raise serializers.ValidationError(erro.erros) from None
         auditoria.registrar(
-            LogAuditoria.Acao.NFSE_RASCUNHO_CRIADO, request=request, alvo=f"nfse:{nfse.pk}"
+            LogAuditoria.Acao.NFSE_RASCUNHO_CRIADO,
+            request=request,
+            alvo=f"nfse:{nfse.pk}",
+            detalhes={"modelo": modelo.pk} if modelo is not None else {},
         )
         return Response(self._detalhe(nfse), status=status.HTTP_201_CREATED)
 

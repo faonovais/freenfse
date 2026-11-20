@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatarData, formatarDataHora, primeiroDiaDoMes } from './formatar.js'
+import {
+  dataHojeIso,
+  formatarData,
+  formatarDataHora,
+  primeiroDiaDoMes,
+  primeiroDiaDoMesAnterior,
+  renderizarTextoModelo,
+} from './formatar.js'
 
 describe('formatarData', () => {
   it('formata datas ISO como dd/mm/aaaa, sem depender do fuso', () => {
@@ -52,5 +59,22 @@ describe('primeiroDiaDoMes', () => {
 describe('ambiente de testes', () => {
   it('roda em UTC (não em Brasília), para expor dependência do fuso do navegador', () => {
     expect(new Date('2026-01-01T12:00:00Z').getHours()).toBe(12)
+  })
+})
+
+describe('dataHojeIso, primeiroDiaDoMesAnterior e renderizarTextoModelo (issue #52)', () => {
+  it('calcula dataHojeIso e primeiroDiaDoMesAnterior no fuso de Brasília', () => {
+    expect(dataHojeIso(new Date('2026-11-01T02:30:00Z'))).toBe('2026-10-31')
+    expect(dataHojeIso(new Date('2026-11-01T03:00:00Z'))).toBe('2026-11-01')
+    expect(primeiroDiaDoMesAnterior(new Date('2026-01-15T12:00:00Z'))).toBe('2025-12-01')
+    expect(primeiroDiaDoMesAnterior(new Date('2026-11-01T02:30:00Z'))).toBe('2026-09-01')
+  })
+
+  it('substitui os marcadores do modelo preservando textos e chaves desconhecidas', () => {
+    const texto = renderizarTextoModelo(
+      'Serviços de {competencia} (mês {mes}/{ano}) emitida em {data_execucao} — {outra}',
+      { competencia: '2026-11-01', dataExecucao: '2026-11-20' },
+    )
+    expect(texto).toBe('Serviços de 11/2026 (mês 11/2026) emitida em 20/11/2026 — {outra}')
   })
 })

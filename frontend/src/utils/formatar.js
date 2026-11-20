@@ -32,3 +32,41 @@ export function formatarDataHora(valor) {
   if (Number.isNaN(data.getTime())) return '—'
   return data.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: FUSO })
 }
+
+/** Data atual em Brasília no formato ISO (`AAAA-MM-DD`). */
+export function dataHojeIso(agora = new Date()) {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: FUSO,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(agora)
+  const ano = partes.find((p) => p.type === 'year').value
+  const mes = partes.find((p) => p.type === 'month').value
+  const dia = partes.find((p) => p.type === 'day').value
+  return `${ano}-${mes}-${dia}`
+}
+
+/** Primeiro dia do mês anterior em Brasília (`AAAA-MM-01`). */
+export function primeiroDiaDoMesAnterior(agora = new Date()) {
+  const atual = primeiroDiaDoMes(agora)
+  const ano = Number(atual.slice(0, 4))
+  const mes = Number(atual.slice(5, 7))
+  if (mes === 1) return `${ano - 1}-12-01`
+  return `${ano}-${String(mes - 1).padStart(2, '0')}-01`
+}
+
+/** Substitui `{competencia}`, `{mes}`, `{ano}` e `{data_execucao}` no texto do modelo. */
+export function renderizarTextoModelo(texto, { competencia, dataExecucao = dataHojeIso() } = {}) {
+  if (!texto) return ''
+  const comp = String(competencia || primeiroDiaDoMes())
+  const ano = comp.slice(0, 4)
+  const mes = comp.slice(5, 7)
+  const valores = {
+    competencia: `${mes}/${ano}`,
+    mes,
+    ano,
+    data_execucao: formatarData(dataExecucao),
+  }
+  return String(texto).replace(/\{(competencia|mes|ano|data_execucao)\}/g, (match, chave) => valores[chave] ?? match)
+}

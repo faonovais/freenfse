@@ -9,10 +9,13 @@ export default function ModalConfirmacao({
   titulo,
   mensagem,
   textoConfirmar = 'Confirmar',
+  textoAlternativo,
+  varianteAlternativo = 'padrao',
   textoCancelar = 'Cancelar',
   variante = 'padrao',
   textoDigitado,
   aoConfirmar,
+  aoAlternativo,
   aoCancelar,
 }) {
   const idTitulo = useId()
@@ -69,10 +72,19 @@ export default function ModalConfirmacao({
             />
           </label>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
           <button ref={cancelarRef} type="button" className="botao-leve" onClick={aoCancelar}>
             {textoCancelar}
           </button>
+          {textoAlternativo && (
+            <button
+              type="button"
+              className={varianteAlternativo === 'primario' ? 'botao' : 'botao-leve'}
+              onClick={aoAlternativo}
+            >
+              {textoAlternativo}
+            </button>
+          )}
           <button type="button" className={classeConfirmar} disabled={!liberado} onClick={aoConfirmar}>
             {textoConfirmar}
           </button>

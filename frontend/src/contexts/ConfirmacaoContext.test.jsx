@@ -115,4 +115,23 @@ describe('confirmar()', () => {
 
     expect(() => render(<Solto />)).toThrow(/ConfirmacaoProvider/)
   })
+
+  it('exibe botão intermediário alternativo mantendo o foco inicial no cancelar', async () => {
+    const respostas = montar({
+      titulo: 'Sair sem salvar?',
+      mensagem: 'Deseja salvar o rascunho?',
+      variante: 'perigo',
+      textoConfirmar: 'Sair sem salvar',
+      textoAlternativo: 'Salvar rascunho',
+      varianteAlternativo: 'primario',
+      textoCancelar: 'Continuar editando',
+    })
+
+    fireEvent.click(screen.getByText('abrir'))
+
+    expect(screen.getByRole('button', { name: 'Continuar editando' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() => expect(respostas).toEqual(['alternativo']))
+  })
 })

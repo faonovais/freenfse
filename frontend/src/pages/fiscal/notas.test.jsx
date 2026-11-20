@@ -740,8 +740,95 @@ describe('Emissão guiada', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Emitir nota' }))
 
-    const modal = await screen.findByRole('dialog')
-    expect(within(modal).getByText('Emitir nota com valor fiscal?')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog')).getByText('Emitir nota com valor fiscal?')).toBeInTheDocument()
+  })
+
+  it('usa modelo do combobox, preenche os campos e permite limpar o modelo', async () => {
+    const MODELO = {
+      id: 12,
+      nome: 'Consultoria mensal',
+      ativo: true,
+      tomador: 4,
+      tomador_nome: 'TOMADOR FICTICIO LTDA',
+      servico: 3,
+      servico_nome: 'Consultoria',
+      valores: { servico: '1500.00', desconto_incondicionado: '100.00' },
+      informacoes_complementares: 'Mensalidade de {competencia}',
+      percentual_total_tributos_simples: '6.00',
+      competencia_padrao: 'mes_da_execucao',
+      ibs_cbs_indicador_operacao: '050101',
+      ibs_cbs_indicador_destinatario: 0,
+      codigo_municipio_prestacao: '',
+      destinatario: null,
+    }
+    const { chamadas } = abrir(
+      '/fiscal/notas/nova',
+      rotas({
+        'GET /api/agendamentos/modelos/': { status: 200, dados: [MODELO] },
+        [`POST ${NOTAS}`]: { status: 201, dados: { ...AUTORIZADA, id: 19, situacao: 'rascunho' } },
+        [`GET ${NOTAS}19/`]: detalhe({ id: 19, situacao: 'rascunho', numero_nfse: '' }),
+      }),
+    )
+
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Usar modelo de NFS-e' }))
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /Consultoria mensal/ }))
+
+    expect(screen.getByLabelText('Valor do serviço (R$)')).toHaveValue('1500.00')
+    expect(screen.getByLabelText('Desconto incondicionado (R$)')).toHaveValue('100.00')
+    expect(screen.getByLabelText('Informações complementares na nota').value).toMatch(/^Mensalidade de \d{2}\/\d{4}$/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST' && c.caminho === NOTAS)).toBe(true))
+    const envio = chamadas.find((c) => c.metodo === 'POST' && c.caminho === NOTAS).corpo
+    expect(envio.modelo).toBe(12)
+    expect(envio.tomador).toBe(4)
+    expect(envio.servico).toBe(3)
+    expect(envio.valores.servico).toBe('1500.00')
+  })
+
+  it('pré-preenche ao abrir pela URL ?modelo= e limpa ao clicar em Limpar modelo', async () => {
+    const MODELO = {
+      id: 12,
+      nome: 'Escopo variável',
+      ativo: true,
+      tomador: 4,
+      tomador_nome: 'TOMADOR FICTICIO LTDA',
+      servico: 3,
+      servico_nome: 'Consultoria',
+      valores: {},
+      informacoes_complementares: 'Referente a {competencia}',
+      competencia_padrao: 'mes_da_execucao',
+    }
+    abrir('/fiscal/notas/nova?modelo=12', rotas({ 'GET /api/agendamentos/modelos/': { status: 200, dados: [MODELO] } }))
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Informações complementares na nota').value).toMatch(/^Referente a \d{2}\/\d{4}$/),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar modelo' }))
+    expect(screen.getByLabelText('Informações complementares na nota')).toHaveValue('')
+  })
+
+  it('exibe botão único Salvar rascunho antes de conferir e oferece salvar rascunho no modal de saída', async () => {
+    const { chamadas } = abrir(
+      '/fiscal/notas/nova',
+      rotas({
+        [`POST ${NOTAS}`]: { status: 201, dados: { ...AUTORIZADA, id: 20, situacao: 'rascunho' } },
+        [`GET ${NOTAS}`]: { status: 200, dados: { count: 0, results: [] } },
+      }),
+    )
+
+    // Sempre visível e único antes mesmo de clicar em "Conferir a nota".
+    expect(await screen.findAllByRole('button', { name: 'Salvar rascunho' })).toHaveLength(1)
+    await preencher()
+
+    // Navegar com alterações não salvas abre confirmação com opção de salvar rascunho.
+    fireEvent.click(screen.getByRole('link', { name: 'Emissão' }))
+    const modal = await screen.findByRole('dialog', { name: 'Sair sem salvar?' })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST' && c.caminho === NOTAS)).toBe(true))
+    expect(await screen.findByRole('heading', { name: 'Notas fiscais (NFS-e)' })).toBeInTheDocument()
   })
 })
 
