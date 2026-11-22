@@ -107,7 +107,7 @@ describe('Parâmetros fiscais', () => {
     abrirParametros()
 
     expect(await screen.findByLabelText('Regime tributário')).toHaveValue('simples_nacional')
-    expect(screen.getByLabelText('Série da DPS')).toHaveValue(1)
+    expect(screen.getByLabelText('Série da DPS')).toHaveValue('1')
     expect(screen.getByLabelText('Ambiente de emissão')).toHaveValue('producao_restrita')
     expect(screen.getByText('Notas de teste, sem valor fiscal.')).toBeInTheDocument()
     expect(await screen.findByText(/Balsas\/MA/)).toBeInTheDocument()
@@ -614,9 +614,11 @@ describe('Serviços oficiais', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Novo serviço oficial' }))
     fireEvent.change(screen.getByLabelText('Código de tributação nacional (LC 116)'), { target: { value: '010101' } })
+    expect(screen.getByLabelText('Código de tributação nacional (LC 116)')).toHaveValue('01.01.01')
     fireEvent.click(screen.getByRole('button', { name: 'Consultar catálogo oficial' }))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Usar NBS 115021000' }))
+    expect(screen.getByLabelText('NBS')).toHaveValue('1.1502.10.00')
     fireEvent.click(screen.getByRole('button', { name: 'Usar cIndOp 100301' }))
     fireEvent.click(screen.getByRole('button', { name: 'Usar 000001' }))
     expect(screen.getByLabelText('CST do IBS/CBS')).toHaveValue('000')

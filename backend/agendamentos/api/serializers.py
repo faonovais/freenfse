@@ -161,6 +161,7 @@ def modelo_saida(modelo, *, problemas=None, em_uso=0):
         "destinatario": modelo.destinatario_id,
         "destinatario_nome": modelo.destinatario.nome if modelo.destinatario_id else "",
         "valores": modelo.valores or {},
+        "tem_valor": modelos.tem_valor(modelo),
         "informacoes_complementares": complementos.get("informacoes_complementares", ""),
         "percentual_total_tributos_simples": complementos.get("percentual_total_tributos_simples"),
         "competencia_padrao": modelo.competencia_padrao,

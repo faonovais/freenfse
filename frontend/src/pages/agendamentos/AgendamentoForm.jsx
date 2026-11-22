@@ -195,10 +195,13 @@ export default function AgendamentoForm() {
             <CampoSelecao
               rotulo="Modelo de NFS-e"
               vazio="Escolha"
-              opcoes={opcoes.modelos.map((m) => ({ valor: String(m.id), rotulo: m.nome }))}
+              opcoes={opcoes.modelos
+                .filter((m) => m.tem_valor !== false || String(m.id) === f.modelo)
+                .map((m) => ({ valor: String(m.id), rotulo: m.nome }))}
               value={f.modelo}
               onChange={mudar('modelo')}
               erro={erros.modelo}
+              dica="Apenas modelos com valor definido podem ser agendados."
             />
             <CampoSelecao
               rotulo="Responsável"

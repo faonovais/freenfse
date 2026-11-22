@@ -5,6 +5,7 @@ import { pessoas as apiPessoas, servicos as apiServicos } from '../../api/cadast
 import Aviso from '../../components/Aviso.jsx'
 import BotaoAjuda from '../../components/BotaoAjuda.jsx'
 import Campo from '../../components/Campo.jsx'
+import CampoDecimal from '../../components/CampoDecimal.jsx'
 import CampoSelecao from '../../components/CampoSelecao.jsx'
 import NomeDoMunicipio from '../../components/NomeDoMunicipio.jsx'
 import SelectBusca from '../../components/SelectBusca.jsx'
@@ -13,6 +14,11 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarData } from '../../utils/formatar.js'
+import {
+  apenasDigitos,
+  desmascararDecimal,
+  formatarDecimalParaEntrada,
+} from '../../utils/mascaras.js'
 import { dinheiro } from '../fiscal/situacoes.js'
 
 const VAZIO = {
@@ -66,13 +72,13 @@ function formularioDe(m) {
     ativo: m.ativo,
     tomador: m.tomador,
     servico: m.servico,
-    valor: valores.servico ?? '',
-    desconto_incondicionado: valores.desconto_incondicionado ?? '',
-    desconto_condicionado: valores.desconto_condicionado ?? '',
-    deducao_valor: valores.deducao_valor ?? '',
-    deducao_percentual: valores.deducao_percentual ?? '',
+    valor: formatarDecimalParaEntrada(valores.servico ?? ''),
+    desconto_incondicionado: formatarDecimalParaEntrada(valores.desconto_incondicionado ?? ''),
+    desconto_condicionado: formatarDecimalParaEntrada(valores.desconto_condicionado ?? ''),
+    deducao_valor: formatarDecimalParaEntrada(valores.deducao_valor ?? ''),
+    deducao_percentual: formatarDecimalParaEntrada(valores.deducao_percentual ?? ''),
     informacoes: m.informacoes_complementares ?? '',
-    percentual_simples: m.percentual_total_tributos_simples ?? '',
+    percentual_simples: formatarDecimalParaEntrada(m.percentual_total_tributos_simples ?? ''),
     competencia_padrao: m.competencia_padrao,
     email_envio_automatico: tristate(m.email_envio_automatico),
     email_avisar_cancelamento: tristate(m.email_avisar_cancelamento),
@@ -93,14 +99,17 @@ function formularioDe(m) {
 }
 
 function corpoDe(f) {
-  const numero = (valor) => (valor === '' ? null : valor)
+  const numero = (valor) => {
+    const limpo = desmascararDecimal(valor)
+    return limpo === '' ? null : limpo
+  }
   return {
     nome: f.nome,
     ativo: f.ativo,
     tomador: f.tomador,
     servico: f.servico,
     valores: {
-      servico: f.valor,
+      servico: numero(f.valor),
       desconto_incondicionado: numero(f.desconto_incondicionado),
       desconto_condicionado: numero(f.desconto_condicionado),
       deducao_valor: numero(f.deducao_valor),
@@ -116,7 +125,7 @@ function corpoDe(f) {
     email_assunto_modelo: f.email_assunto,
     email_corpo_modelo: f.email_corpo,
     email_copias_fixas: f.copias_proprias ? comoLista(f.email_copias) : null,
-    ibs_cbs_indicador_operacao: f.ibs_indicador,
+    ibs_cbs_indicador_operacao: apenasDigitos(f.ibs_indicador, 6),
     ibs_cbs_indicador_destinatario: f.ibs_destinatario === '' ? null : Number(f.ibs_destinatario),
     codigo_municipio_prestacao: f.municipio_prestacao,
     destinatario: f.destinatario,
@@ -143,9 +152,15 @@ function Previa({ previa }) {
             <dd><NomeDoMunicipio codigo={previa.local_prestacao.codigo} /> ({previa.local_prestacao.origem === 'modelo' ? 'do modelo' : 'padrão: município do emissor'})</dd>
           </p>
         )}
-        <p className="flex justify-between gap-4"><dt>Valor do serviço</dt><dd>{dinheiro(previa.totais.valor_servico)}</dd></p>
-        <p className="flex justify-between gap-4"><dt>ISS</dt><dd>{dinheiro(previa.totais.valor_iss)}</dd></p>
-        <p className="flex justify-between gap-4"><dt>Valor líquido</dt><dd><strong>{dinheiro(previa.totais.valor_liquido)}</strong></dd></p>
+        {previa.totais ? (
+          <>
+            <p className="flex justify-between gap-4"><dt>Valor do serviço</dt><dd>{dinheiro(previa.totais.valor_servico)}</dd></p>
+            <p className="flex justify-between gap-4"><dt>ISS</dt><dd>{dinheiro(previa.totais.valor_iss)}</dd></p>
+            <p className="flex justify-between gap-4"><dt>Valor líquido</dt><dd><strong>{dinheiro(previa.totais.valor_liquido)}</strong></dd></p>
+          </>
+        ) : (
+          <p className="flex justify-between gap-4"><dt>Valor do serviço</dt><dd>Opcional — informado ao criar a nota fiscal</dd></p>
+        )}
         {previa.ibs_cbs && (
           <p className="flex justify-between gap-4">
             <dt>IBS/CBS na DPS</dt>
@@ -236,6 +251,7 @@ export default function ModeloForm() {
   )
 
   const mudar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.value }))
+  const alterarCampo = (campo) => (valor) => setF((atual) => ({ ...atual, [campo]: valor }))
   const marcar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.checked }))
 
   function inserirVariavel(nome) {
@@ -324,13 +340,13 @@ export default function ModeloForm() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Valor do serviço (R$)"
-              inputMode="decimal"
               value={f.valor}
-              onChange={mudar('valor')}
+              aoMudar={alterarCampo('valor')}
               erro={erroValor}
-              dica="O valor pode ser corrigido no rascunho antes de aprovar (não há reajuste automático)."
+              dica="Opcional: deixe em branco para informar o valor ao usar este modelo em uma nota. (Para agendamentos automáticos, o valor é obrigatório.)"
             />
             <CampoSelecao
               rotulo="Competência do rascunho"
@@ -348,10 +364,34 @@ export default function ModeloForm() {
           <details className="text-sm">
             <summary className="cursor-pointer">Descontos e deduções (opcional)</summary>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <Campo rotulo="Desconto incondicionado (R$)" inputMode="decimal" value={f.desconto_incondicionado} onChange={mudar('desconto_incondicionado')} erro={erros['valores.desconto_incondicionado']} />
-              <Campo rotulo="Desconto condicionado (R$)" inputMode="decimal" value={f.desconto_condicionado} onChange={mudar('desconto_condicionado')} erro={erros['valores.desconto_condicionado']} />
-              <Campo rotulo="Dedução (R$)" inputMode="decimal" value={f.deducao_valor} onChange={mudar('deducao_valor')} erro={erros['valores.deducao_valor']} />
-              <Campo rotulo="Dedução (%)" inputMode="decimal" value={f.deducao_percentual} onChange={mudar('deducao_percentual')} erro={erros['valores.deducao_percentual']} />
+              <CampoDecimal
+                tipo="moeda"
+                rotulo="Desconto incondicionado (R$)"
+                value={f.desconto_incondicionado}
+                aoMudar={alterarCampo('desconto_incondicionado')}
+                erro={erros['valores.desconto_incondicionado']}
+              />
+              <CampoDecimal
+                tipo="moeda"
+                rotulo="Desconto condicionado (R$)"
+                value={f.desconto_condicionado}
+                aoMudar={alterarCampo('desconto_condicionado')}
+                erro={erros['valores.desconto_condicionado']}
+              />
+              <CampoDecimal
+                tipo="moeda"
+                rotulo="Dedução (R$)"
+                value={f.deducao_valor}
+                aoMudar={alterarCampo('deducao_valor')}
+                erro={erros['valores.deducao_valor']}
+              />
+              <CampoDecimal
+                tipo="percentual"
+                rotulo="Dedução (%)"
+                value={f.deducao_percentual}
+                aoMudar={alterarCampo('deducao_percentual')}
+                erro={erros['valores.deducao_percentual']}
+              />
             </div>
           </details>
 
@@ -378,7 +418,13 @@ export default function ModeloForm() {
               ))}
             </ul>
           </div>
-          <Campo rotulo="Percentual total de tributos do Simples (%) — opcional" inputMode="decimal" value={f.percentual_simples} onChange={mudar('percentual_simples')} erro={erros.percentual_total_tributos_simples} />
+          <CampoDecimal
+            tipo="percentual"
+            rotulo="Percentual total de tributos do Simples (%) — opcional"
+            value={f.percentual_simples}
+            aoMudar={alterarCampo('percentual_simples')}
+            erro={erros.percentual_total_tributos_simples}
+          />
 
           <section aria-label="Destinatário do modelo" className="space-y-2 text-sm">
             <SelectBusca
@@ -426,7 +472,9 @@ export default function ModeloForm() {
                 inputMode="numeric"
                 maxLength={6}
                 value={f.ibs_indicador}
-                onChange={mudar('ibs_indicador')}
+                onChange={(evento) =>
+                  setF((atual) => ({ ...atual, ibs_indicador: apenasDigitos(evento.target.value, 6) }))
+                }
                 erro={erros.ibs_cbs_indicador_operacao}
                 dica="Vazio: herda o do serviço."
               />

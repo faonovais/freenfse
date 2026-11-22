@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { rascunhos as api } from '../../api/agendamentos.js'
+import { notas } from '../../api/fiscal.js'
 import Aviso from '../../components/Aviso.jsx'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
+import { abrirPdfBlob } from '../../utils/arquivo.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarData, formatarDataHora } from '../../utils/formatar.js'
 import { dinheiro, rotuloDaSituacao } from '../fiscal/situacoes.js'
@@ -72,6 +74,19 @@ export default function Rascunhos() {
   const [descartando, setDescartando] = useState(null)
   const [motivo, setMotivo] = useState('')
   const [erroMotivo, setErroMotivo] = useState('')
+  const [abrindoDanfse, setAbrindoDanfse] = useState(null)
+
+  async function abrirDanfse(notaId) {
+    setAbrindoDanfse(notaId)
+    setAviso('')
+    const resposta = await notas.baixarDanfseRascunho(notaId)
+    setAbrindoDanfse(null)
+    if (!resposta.ok) {
+      setAviso(mensagemErro(resposta, 'Não foi possível abrir o DANFSe do rascunho agora.'))
+      return
+    }
+    abrirPdfBlob(resposta.blob, `danfse-rascunho-${notaId}.pdf`)
+  }
 
   const carregar = useCallback(async () => {
     const resposta = await api.listar()
@@ -213,6 +228,14 @@ export default function Rascunhos() {
                     <Link className="botao-leve" to={`/fiscal/notas/${r.id}`}>
                       Abrir
                     </Link>
+                    <button
+                      type="button"
+                      className="botao-leve"
+                      disabled={abrindoDanfse === r.id}
+                      onClick={() => abrirDanfse(r.id)}
+                    >
+                      DANFSe (rascunho)
+                    </button>
                     {podeEmitir && (
                       <>
                         <Link className="botao-leve" to={`/fiscal/notas/${r.id}/editar`}>

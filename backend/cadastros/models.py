@@ -258,25 +258,60 @@ class ServicoQuerySet(models.QuerySet):
             Q(vigencia_fim__isnull=True) | Q(vigencia_fim__gte=data)
         )
 
-    def vigente(self, data, codigo_tributacao_nacional, codigo_tributacao_municipal=""):
-        """Devolve a versão vigente de um serviço (pelos códigos) na data, ou `None`."""
-        return (
-            self.vigentes_em(data)
-            .filter(
-                codigo_tributacao_nacional=codigo_tributacao_nacional,
-                codigo_tributacao_municipal=codigo_tributacao_municipal,
-            )
-            .first()
+    def vigentes_por_codigos(
+        self, data, codigo_tributacao_nacional, codigo_tributacao_municipal=""
+    ):
+        """Versões vigentes na data com os códigos de tributação informados."""
+        return self.vigentes_em(data).filter(
+            codigo_tributacao_nacional=codigo_tributacao_nacional,
+            codigo_tributacao_municipal=codigo_tributacao_municipal,
         )
+
+    def vigente(
+        self,
+        data,
+        codigo_tributacao_nacional,
+        codigo_tributacao_municipal="",
+        *,
+        nome=None,
+    ):
+        """Devolve a versão vigente de um serviço (pelos códigos e nome opcional) na data."""
+        consulta = self.vigentes_por_codigos(
+            data, codigo_tributacao_nacional, codigo_tributacao_municipal
+        )
+        if nome is not None and nome.strip():
+            consulta = consulta.filter(nome__iexact=nome.strip())
+        return consulta.order_by("vigencia_inicio", "id").first()
+
+    def vigente_para_servico(self, data, servico_base):
+        """Resolve a versão vigente na `data` correspondente ao `servico_base`.
+
+        Prioriza o próprio registro se ainda vigente, depois outra versão de mesmo nome
+        (sem diferenciar maiúsculas) e mesmos códigos fiscais, e por último admite sucessão
+        com nome alterado apenas quando existe uma única versão vigente para aqueles códigos.
+        """
+        proprio = self.vigentes_em(data).filter(pk=servico_base.pk).first()
+        if proprio is not None:
+            return proprio
+        por_codigos = self.vigentes_por_codigos(
+            data,
+            servico_base.codigo_tributacao_nacional,
+            servico_base.codigo_tributacao_municipal,
+        )
+        mesmo_nome = por_codigos.filter(nome__iexact=servico_base.nome.strip()).first()
+        if mesmo_nome is not None:
+            return mesmo_nome
+        candidatos = list(por_codigos.order_by("vigencia_inicio", "id")[:2])
+        return candidatos[0] if len(candidatos) == 1 else None
 
 
 class Servico(models.Model):
     """Serviço prestado, com classificação tributária e **vigência**.
 
-    Cada linha é uma versão do serviço (identificado pelos códigos de tributação) válida de
-    `vigencia_inicio` a `vigencia_fim` (aberta se vazia). Versões ativas do mesmo serviço não
-    podem se sobrepor; assim, a regra vigente numa data é única (a transição 2026–2033 da
-    reforma tributária muda classificações ao longo do tempo).
+    Cada linha é uma versão daquela linha de serviço (identificada por nome interno e códigos
+    de tributação) válida de `vigencia_inicio` a `vigencia_fim` (aberta se vazia). Versões ativas
+    da mesma linha de serviço não podem se sobrepor; linhas distintas (por exemplo, treinamento
+    e consultoria) podem coexistir na mesma vigência mesmo compartilhando NBS/códigos fiscais.
     """
 
     nome = models.CharField("nome (uso interno)", max_length=120)
@@ -419,11 +454,12 @@ class Servico(models.Model):
             raise ValidationError(erros)
 
     def validar_vigencia(self):
-        """Recusa a versão se a vigência se sobrepõe a outra ativa do mesmo serviço."""
+        """Recusa a versão se a vigência se sobrepõe a outra ativa da mesma linha de serviço."""
         if not self.ativo:
             return
         concorrentes = Servico.objects.filter(
             ativo=True,
+            nome__iexact=(self.nome or "").strip(),
             codigo_tributacao_nacional=self.codigo_tributacao_nacional,
             codigo_tributacao_municipal=self.codigo_tributacao_municipal,
         ).exclude(pk=self.pk)

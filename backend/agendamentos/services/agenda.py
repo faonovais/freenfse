@@ -131,6 +131,11 @@ def _erros_do_agendamento(agendamento, *, empresa, hoje, checar_inicio, checar_r
         erros["nome"] = "Já existe um agendamento com este nome."
     if not agendamento.modelo.ativo:
         erros["modelo"] = f"O modelo “{agendamento.modelo.nome}” está inativo."
+    elif not modelos.tem_valor(agendamento.modelo):
+        erros["modelo"] = (
+            f"O modelo “{agendamento.modelo.nome}” não define o valor do serviço e não pode "
+            "ser agendado."
+        )
     if checar_responsavel:
         _usuario, motivo = verificar_responsavel(agendamento.responsavel_id, empresa)
         if motivo:
@@ -220,6 +225,15 @@ def reativar(agendamento, *, usuario, empresa, agora, request=None):
         raise ErroDeAgendamento({"responsavel": f"{motivo} Escolha outro responsável."})
     if not agendamento.modelo.ativo:
         raise ErroDeAgendamento({"modelo": f"O modelo “{agendamento.modelo.nome}” está inativo."})
+    if not modelos.tem_valor(agendamento.modelo):
+        raise ErroDeAgendamento(
+            {
+                "modelo": (
+                    f"O modelo “{agendamento.modelo.nome}” não define o valor do serviço e não "
+                    "pode ser reativado."
+                )
+            }
+        )
     proxima = recorrencia.proxima_execucao(
         regra_do(agendamento), executadas=agendamento.execucoes_realizadas, depois_de=agora
     )

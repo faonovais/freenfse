@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { notas } from '../api/fiscal.js'
-import PainelColapsavel from '../components/PainelColapsavel.jsx'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { formatarDataHora } from '../utils/formatar.js'
 import { dinheiro } from './fiscal/situacoes.js'
@@ -157,18 +156,6 @@ export default function Inicio() {
           </div>
         </section>
       )}
-
-      <div className="mt-6">
-        <PainelColapsavel titulo="Suas permissões nesta empresa">
-          <ul aria-label="Permissões" className="grid gap-1 text-sm sm:grid-cols-2">
-            {empresaAtiva.permissoes.map((permissao) => (
-              <li key={permissao}>
-                <code>{permissao}</code>
-              </li>
-            ))}
-          </ul>
-        </PainelColapsavel>
-      </div>
     </section>
   )
 }

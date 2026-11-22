@@ -165,15 +165,20 @@ describe('layout e empresa ativa por aba', () => {
     expect(obterEmpresaAtiva()).toBe(1)
   })
 
-  it('mostra o perfil e as permissões da empresa ativa e atualiza ao trocar', async () => {
+  it('oculta a lista de permissões na tela inicial e atualiza a empresa ativa ao trocar', async () => {
     montarApp({ rotasApi: rotasAutenticado() })
-    const permissoes = await screen.findByRole('list', { name: 'Permissões' })
-    expect(within(permissoes).getByText('nfse.emitir')).toBeInTheDocument()
+    await screen.findByLabelText('Empresa em operação')
+    expect(screen.queryByRole('list', { name: 'Permissões' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Suas permissões nesta empresa')).not.toBeInTheDocument()
+    expect(screen.queryByText('nfse.emitir')).not.toBeInTheDocument()
 
     await trocarEmpresaPara('Empresa Beta')
 
-    await waitFor(() => expect(screen.queryByText('nfse.emitir')).not.toBeInTheDocument())
-    expect(screen.getByText('nfse.consultar')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByLabelText('Empresa em operação')).toHaveTextContent('Empresa Beta'),
+    )
+    expect(screen.queryByRole('list', { name: 'Permissões' })).not.toBeInTheDocument()
+    expect(screen.queryByText('nfse.consultar')).not.toBeInTheDocument()
   })
 
   it('exibe o emblema de produção restrita conforme o ambiente da empresa ativa', async () => {
@@ -240,7 +245,7 @@ describe('layout e empresa ativa por aba', () => {
     expect(chamadas.some((chamada) => chamada.caminho === '/api/fiscal/logo/claro/')).toBe(false)
   })
 
-  it('mantém título, logo e seletor alinhados na mesma linha sem quebrar a linha interna', async () => {
+  it('organiza título, logo, área da empresa e área do usuário com quebra responsiva em telas menores sem sobreposição', async () => {
     const empresaNomeLongo = {
       ...EMPRESA_A,
       razao_social: 'Empresa Alfa com Razão Social Muito Longa Para Caber Sem Truncar Ltda',
@@ -264,12 +269,13 @@ describe('layout e empresa ativa por aba', () => {
     const areaEmpresa = screen.getByLabelText('Empresa em operação')
     const seletor = screen.getByRole('combobox', { name: 'Empresa ativa' })
 
-    expect(linhaExterna).toHaveClass('md:flex-nowrap')
+    expect(linhaExterna).toHaveClass('flex-wrap', 'xl:flex-nowrap')
     expect(imagem).toHaveClass('shrink-0')
-    expect(areaEmpresa.parentElement).not.toHaveClass('flex-wrap')
+    expect(areaEmpresa.parentElement).toHaveClass('min-w-0', 'basis-full', 'flex-wrap', 'xl:basis-auto', 'xl:flex-1', 'xl:flex-nowrap')
     expect(areaEmpresa).toHaveClass('min-w-0', 'truncate')
     expect(seletor).toHaveClass('overflow-hidden')
     expect(seletor.firstElementChild).toHaveClass('min-w-0', 'flex-1', 'truncate')
+    expect(screen.getByRole('main')).toHaveClass('min-w-0')
   })
 
   it('mostra Nome para exibição como rótulo principal e razão social com CNPJ como detalhe no seletor', async () => {
@@ -465,7 +471,7 @@ describe('layout e empresa ativa por aba', () => {
     const abaCertificado = screen.getByRole('tab', { name: 'Certificado A1' })
     const abaServicos = screen.getByRole('tab', { name: 'Serviços oficiais' })
     expect(abaParametros).toHaveAttribute('aria-selected', 'true')
-    expect(await screen.findByLabelText('Série da DPS')).toHaveValue(1)
+    expect(await screen.findByLabelText('Série da DPS')).toHaveValue('1')
 
     fireEvent.click(abaCertificado)
     expect(abaCertificado).toHaveAttribute('aria-selected', 'true')
@@ -665,7 +671,8 @@ describe('dashboard inicial', () => {
       }),
     })
 
-    await screen.findByRole('list', { name: 'Permissões' })
+    await screen.findByLabelText('Empresa em operação')
+    expect(screen.queryByRole('list', { name: 'Permissões' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Resumo dos últimos 30 dias' })).not.toBeInTheDocument()
     expect(screen.queryByText('Consultoria Fiscal')).not.toBeInTheDocument()
   })

@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarData, formatarDataHora } from '../../utils/formatar.js'
+import { abrirPdfBlob, baixarBlob } from '../../utils/arquivo.js'
 import EnviosDaNota from '../documentos/EnviosDaNota.jsx'
 import { AMBIENTES, SITUACOES, dinheiro, rotuloDaSituacao, seloDaSituacao } from './situacoes.js'
 
@@ -29,15 +30,6 @@ const MOTIVOS_DE_SUBSTITUICAO = [
   { valor: '05', rotulo: 'Rejeição da nota pelo tomador ou intermediário' },
   { valor: '99', rotulo: 'Outros motivos' },
 ]
-
-function baixar(blob, nome) {
-  const url = URL.createObjectURL(blob)
-  const ancora = document.createElement('a')
-  ancora.href = url
-  ancora.download = nome
-  ancora.click()
-  URL.revokeObjectURL(url)
-}
 
 /** Problemas devolvidos pela Sefin: código, o que significa, o que fazer e o texto original. */
 function ListaDeErros({ erros }) {
@@ -284,11 +276,11 @@ export default function DetalheNota() {
     const resposta = await buscar()
     setOcupado(false)
     if (!resposta.ok) {
-      setAviso('Não foi possível baixar o arquivo agora. Tente novamente.')
+      setAviso(mensagemErro(resposta, 'Não foi possível baixar o arquivo agora. Tente novamente.'))
       return
     }
-    if (abrir) window.open(URL.createObjectURL(resposta.blob), '_blank')
-    else baixar(resposta.blob, nome)
+    if (abrir) abrirPdfBlob(resposta.blob, nome)
+    else baixarBlob(resposta.blob, nome)
   }
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>
@@ -356,6 +348,16 @@ export default function DetalheNota() {
         {acoes.danfse && (
           <button type="button" className="botao-leve" disabled={ocupado} onClick={() => baixarArquivo(() => notas.baixarDanfse(nota.id), `danfse-${nota.chave}.pdf`, true)}>
             Abrir DANFSe (PDF)
+          </button>
+        )}
+        {acoes.danfse_rascunho && (
+          <button
+            type="button"
+            className="botao-leve"
+            disabled={ocupado}
+            onClick={() => baixarArquivo(() => notas.baixarDanfseRascunho(nota.id), `danfse-rascunho-${nota.id}.pdf`, true)}
+          >
+            Visualizar DANFSe (rascunho)
           </button>
         )}
         {acoes.substituir && (

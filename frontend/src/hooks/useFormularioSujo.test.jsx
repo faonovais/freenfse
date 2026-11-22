@@ -88,4 +88,54 @@ describe('proteção de formulário alterado', () => {
     digitar('')
     expect(evento().defaultPrevented).toBe(false)
   })
+
+  it('oferece salvar rascunho ao sair quando aoSalvarRascunho é informado', async () => {
+    function ComRascunho({ aoSalvar }) {
+      const [texto, setTexto] = useState('')
+      useFormularioSujo(texto !== '', 'Deseja salvar rascunho antes de sair?', { aoSalvarRascunho: aoSalvar })
+      return (
+        <>
+          <input aria-label="texto" value={texto} onChange={(evento) => setTexto(evento.target.value)} />
+          <Link to="/outra">ir</Link>
+        </>
+      )
+    }
+    const montarComRascunho = (aoSalvar) => {
+      const roteador = createMemoryRouter(
+        [
+          { path: '/', element: <ComRascunho aoSalvar={aoSalvar} /> },
+          { path: '/outra', element: <p>outra tela</p> },
+        ],
+        { initialEntries: ['/'] },
+      )
+      render(
+        <ConfirmacaoProvider>
+          <RouterProvider router={roteador} />
+        </ConfirmacaoProvider>,
+      )
+    }
+
+    // 1. Falha ao salvar mantém o usuário no formulário.
+    montarComRascunho(async () => false)
+    digitar('pendente')
+    fireEvent.click(screen.getByText('ir'))
+    await screen.findByRole('dialog', { name: 'Sair sem salvar?' })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByText('outra tela')).not.toBeInTheDocument()
+    cleanup()
+
+    // 2. Sucesso ao salvar conclui a navegação.
+    let salvou = 0
+    montarComRascunho(async () => {
+      salvou += 1
+      return true
+    })
+    digitar('ok')
+    fireEvent.click(screen.getByText('ir'))
+    await screen.findByRole('dialog', { name: 'Sair sem salvar?' })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    expect(await screen.findByText('outra tela')).toBeInTheDocument()
+    expect(salvou).toBe(1)
+  })
 })

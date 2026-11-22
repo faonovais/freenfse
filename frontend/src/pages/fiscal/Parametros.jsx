@@ -11,6 +11,7 @@ import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
 import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarDataHora } from '../../utils/formatar.js'
+import { apenasDigitos } from '../../utils/mascaras.js'
 
 const TEXTO_DE_PRODUCAO = 'PRODUÇÃO'
 
@@ -220,11 +221,13 @@ export default function Parametros({ embutido = false }) {
             />
             <Campo
               rotulo="Série da DPS"
-              type="number"
-              min={1}
-              max={99999}
+              type="text"
+              inputMode="numeric"
+              maxLength={5}
               value={f.serie_dps}
-              onChange={mudar('serie_dps')}
+              onChange={(evento) =>
+                setF((atual) => ({ ...atual, serie_dps: apenasDigitos(evento.target.value, 5) }))
+              }
               erro={erros.serie_dps}
               dica="De 1 a 99999. Não troque depois de emitir: a numeração é por série."
             />

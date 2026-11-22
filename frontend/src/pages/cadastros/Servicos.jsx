@@ -4,6 +4,7 @@ import Aviso from '../../components/Aviso.jsx'
 import BotaoAjuda from '../../components/BotaoAjuda.jsx'
 import CabecalhoColuna from '../../components/CabecalhoColuna.jsx'
 import Campo from '../../components/Campo.jsx'
+import CampoDecimal from '../../components/CampoDecimal.jsx'
 import CampoSelecao from '../../components/CampoSelecao.jsx'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
@@ -12,6 +13,12 @@ import { useGridLocal } from '../../hooks/useGridLocal.js'
 import { useLista } from '../../hooks/useLista.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
 import { formatarData } from '../../utils/formatar.js'
+import {
+  apenasDigitos,
+  desmascararDecimal,
+  formatarDecimalParaEntrada,
+  mascararCodigoNacional,
+} from '../../utils/mascaras.js'
 
 const SEM_FILTRO = {}
 const RETENCOES = [
@@ -33,9 +40,9 @@ function formularioDe(servico) {
     cst_ibs_cbs: servico?.cst_ibs_cbs ?? '',
     c_class_trib: servico?.c_class_trib ?? '',
     codigo_indicador_operacao: servico?.codigo_indicador_operacao ?? '',
-    aliquota_iss: servico?.aliquota_iss ?? '',
+    aliquota_iss: formatarDecimalParaEntrada(servico?.aliquota_iss ?? ''),
     iss_retido: servico?.iss_retido ?? false,
-    ...Object.fromEntries(RETENCOES.map(([campo]) => [campo, servico?.[campo] ?? ''])),
+    ...Object.fromEntries(RETENCOES.map(([campo]) => [campo, formatarDecimalParaEntrada(servico?.[campo] ?? '')])),
     vigencia_inicio: servico?.vigencia_inicio ?? '',
     vigencia_fim: servico?.vigencia_fim ?? '',
     ativo: servico?.ativo ?? true,
@@ -44,10 +51,14 @@ function formularioDe(servico) {
 
 /** Campos numéricos vazios vão como nulos; a vigência final vazia significa "sem fim". */
 function corpoDe(f) {
-  const numero = (valor) => (valor === '' ? null : valor)
+  const numero = (valor) => {
+    const limpo = desmascararDecimal(valor)
+    return limpo === '' ? null : limpo
+  }
   return {
     ...f,
     servico_oficial_id: f.servico_oficial_id ? Number(f.servico_oficial_id) : null,
+    codigo_tributacao_municipal: apenasDigitos(f.codigo_tributacao_municipal, 3),
     aliquota_iss: numero(f.aliquota_iss),
     vigencia_fim: f.vigencia_fim || null,
     ...Object.fromEntries(RETENCOES.map(([campo]) => [campo, numero(f[campo])])),
@@ -189,8 +200,12 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
           />
           <Campo
             rotulo="Código de tributação municipal"
+            inputMode="numeric"
+            maxLength={3}
             value={f.codigo_tributacao_municipal}
-            onChange={mudar('codigo_tributacao_municipal')}
+            onChange={(evento) =>
+              setF((atual) => ({ ...atual, codigo_tributacao_municipal: apenasDigitos(evento.target.value, 3) }))
+            }
             erro={erros.codigo_tributacao_municipal}
             dica="3 dígitos, se o município usar."
           />
@@ -287,15 +302,22 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
           </BotaoAjuda>
         </legend>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Campo
+          <CampoDecimal
+            tipo="percentual"
             rotulo="Alíquota do ISS (%)"
-            inputMode="decimal"
             value={f.aliquota_iss}
-            onChange={mudar('aliquota_iss')}
+            aoMudar={(valor) => setF((atual) => ({ ...atual, aliquota_iss: valor }))}
             erro={erros.aliquota_iss}
           />
           {RETENCOES.map(([campo, rotulo]) => (
-            <Campo key={campo} rotulo={rotulo} inputMode="decimal" value={f[campo]} onChange={mudar(campo)} erro={erros[campo]} />
+            <CampoDecimal
+              key={campo}
+              tipo="percentual"
+              rotulo={rotulo}
+              value={f[campo]}
+              aoMudar={(valor) => setF((atual) => ({ ...atual, [campo]: valor }))}
+              erro={erros[campo]}
+            />
           ))}
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -309,7 +331,8 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
           Vigência{' '}
           <BotaoAjuda rotulo="vigência">
             Cada cadastro vale por um período. Para mudar a alíquota ou a classificação em uma data, encerre a versão
-            atual e cadastre a nova começando no dia seguinte. Versões do mesmo serviço não podem se sobrepor.
+            atual e cadastre a nova começando no dia seguinte. Versões da mesma linha de serviço (mesmo nome e códigos)
+            não podem se sobrepor; linhas diferentes podem usar o mesmo NBS na mesma vigência.
           </BotaoAjuda>
         </legend>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -355,7 +378,7 @@ function ConsultaVigente() {
     evento.preventDefault()
     setResultado(null)
     setErro('')
-    const resposta = await servicos.vigente({ codigo_nacional: codigo, data })
+    const resposta = await servicos.vigente({ codigo_nacional: apenasDigitos(codigo, 6), data })
     if (resposta.ok) setResultado(resposta.dados)
     else if (resposta.status === 404) setErro(resposta.dados?.detalhe ?? 'Nenhuma versão vigente nesta data.')
     else setErro(mensagemErro(resposta))
@@ -366,7 +389,13 @@ function ConsultaVigente() {
       <h2 className="text-lg text-gray-900 dark:text-gray-100">Qual versão vale em uma data?</h2>
       <form onSubmit={consultar} className="mt-2 flex flex-wrap items-end gap-2">
         <div className="w-48">
-          <Campo rotulo="Código nacional" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+          <Campo
+            rotulo="Código nacional"
+            inputMode="numeric"
+            maxLength={8}
+            value={codigo}
+            onChange={(e) => setCodigo(mascararCodigoNacional(e.target.value))}
+          />
         </div>
         <div className="w-44">
           <Campo rotulo="Data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
@@ -380,6 +409,11 @@ function ConsultaVigente() {
         <p role="status" className="mt-3 text-sm">
           <strong>{resultado.nome}</strong>: ISS {resultado.aliquota_iss ?? '—'}%, vigente de{' '}
           {formatarData(resultado.vigencia_inicio)} a {resultado.vigencia_fim ? formatarData(resultado.vigencia_fim) : 'sem data final'}.
+          {resultado.outros_vigentes > 0 && (
+            <span className="ml-1 text-gray-600 dark:text-gray-400">
+              (+{resultado.outros_vigentes} {resultado.outros_vigentes === 1 ? 'outro serviço vigente' : 'outros serviços vigentes'} com este código)
+            </span>
+          )}
         </p>
       )}
     </section>

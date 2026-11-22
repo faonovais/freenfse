@@ -111,8 +111,8 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen flex-col bg-gray-100 text-gray-800 dark:bg-[#121212] dark:text-gray-300">
       <header className="border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-        <div className="flex flex-wrap items-center gap-4 px-4 py-3 md:flex-nowrap">
-          <div className="flex shrink-0 items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 xl:flex-nowrap">
+          <div className="flex min-w-0 shrink-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMenuAberto((aberto) => !aberto)}
@@ -134,14 +134,14 @@ export default function Layout() {
               <img
                 src={urlDoLogo}
                 alt={`Logo de ${empresaAtiva?.razao_social ?? 'a empresa'}`}
-                className="h-8 max-w-40 shrink-0 object-contain"
+                className="h-8 max-w-28 shrink-0 object-contain sm:max-w-32 2xl:max-w-40"
               />
             )}
           </div>
 
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-2 xl:basis-auto xl:flex-1 xl:flex-nowrap">
             {empresas.length > 0 ? (
-              <div className="w-72 max-w-full shrink-0">
+              <div className="w-full max-w-full shrink-0 sm:w-64 2xl:w-72">
                 <SelectBusca
                   rotulo="Empresa ativa"
                   opcoes={opcoesEmpresa}
@@ -155,7 +155,7 @@ export default function Layout() {
             )}
             {empresaAtiva && (
               <p
-                className="min-w-0 truncate text-sm"
+                className="min-w-0 max-w-full truncate text-sm sm:flex-1"
                 aria-label="Empresa em operação"
                 title={`${empresaAtiva.razao_social} ${empresaAtiva.cnpj_formatado}`}
               >
@@ -168,11 +168,13 @@ export default function Layout() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex min-w-0 max-w-full basis-full flex-wrap items-center justify-between gap-2 sm:gap-3 xl:basis-auto xl:shrink-0 xl:flex-nowrap">
             <SeletorTema />
-            <div className="flex items-center gap-3 text-sm">
-              <span title={usuario.email}>{usuario.nome || usuario.email}</span>
-              <button type="button" className="botao-leve" onClick={sair}>
+            <div className="flex min-w-0 max-w-full flex-1 items-center justify-end gap-2 text-sm sm:flex-initial sm:gap-3">
+              <span className="min-w-0 truncate sm:max-w-44 2xl:max-w-52" title={usuario.email}>
+                {usuario.nome || usuario.email}
+              </span>
+              <button type="button" className="botao-leve shrink-0" onClick={sair}>
                 Sair
               </button>
             </div>
@@ -188,7 +190,7 @@ export default function Layout() {
           onClick={(evento) => {
             if (!emDesktop && evento.target.closest('a')) setMenuAberto(false)
           }}
-          className={menuAberto ? 'border-b border-gray-200 p-3 md:w-56 md:border-r md:border-b-0 dark:border-gray-800' : 'hidden'}
+          className={menuAberto ? 'border-b border-gray-200 p-3 md:w-56 md:shrink-0 md:border-r md:border-b-0 dark:border-gray-800' : 'hidden'}
         >
           <NavLink to="/" end className={classeLink}>
             Início
@@ -269,7 +271,7 @@ export default function Layout() {
           </NavLink>
         </nav>
 
-        <main className="flex-1 p-4 md:p-8">
+        <main className="min-w-0 flex-1 p-4 md:p-8">
           {certificado?.faixa_alerta != null && (
             <Aviso tipo={certificado.vencido ? 'erro' : 'atencao'} className="mb-4">
               {certificado.vencido

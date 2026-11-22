@@ -92,7 +92,7 @@ describe('Serviços', () => {
       cst_ibs_cbs: '000',
       c_class_trib: '000001',
       codigo_indicador_operacao: '100301',
-      aliquota_iss: '2.5',
+      aliquota_iss: '2.50',
       retencao_irrf: null,
       retencao_inss: null,
       vigencia_inicio: '2026-07-01',
@@ -258,6 +258,17 @@ describe('Serviços', () => {
     const consulta = chamadas.find((c) => c.caminho === `${SERVICOS}vigente/`)
     expect(consulta.url).toContain('codigo_nacional=170101')
     expect(consulta.url).toContain('data=2026-03-10')
+  })
+
+  it('avisa na consulta vigente quando há outros serviços ativos com o mesmo código', async () => {
+    abrir({ [`GET ${SERVICOS}vigente/`]: { status: 200, dados: { ...CONSULTORIA, outros_vigentes: 1 } } })
+    await screen.findByText('Consultoria agrícola')
+
+    digitar('Código nacional', '170101')
+    digitar('Data', '2026-03-10')
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar' }))
+
+    expect(await screen.findByText(/\+1 outro serviço vigente com este código/)).toBeInTheDocument()
   })
 
   it('sem versão vigente na data mostra a mensagem do servidor', async () => {

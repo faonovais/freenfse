@@ -21,7 +21,7 @@ from django_tenants.utils import schema_context
 from lxml import etree
 
 from core.models import Empresa, LogAuditoria
-from core.services import auditoria
+from core.services import auditoria, municipios
 from fiscal import gateway, signals
 from fiscal.models import (
     Certificado,
@@ -31,7 +31,7 @@ from fiscal.models import (
 )
 from fiscal.persistencia.fabrica import criar_persistencia
 from fiscal.persistencia.modelos import EmissaoDps, EventoFiscal
-from fiscal.services import aliquota_nota, mensagens_sefin
+from fiscal.services import aliquota_nota, local_prestacao, mensagens_sefin
 from fiscal.services import bloqueios as servico_bloqueios
 from fiscal.services import nfse as servico_nfse
 from fiscal.services.certificado import abrir_em_memoria
@@ -785,3 +785,105 @@ def gerar_danfse(empresa, nfse):
         return gateway.gerar_danfse(contexto, nfse.chave)
     except gateway.DadosInvalidosErro as erro:
         raise ErroDeEmissao(str(erro)) from None
+
+
+def _nome_municipio(codigo):
+    if not codigo:
+        return ""
+    municipio = municipios.obter(codigo)
+    return f"{municipio.nome} / {municipio.uf}" if municipio else str(codigo)
+
+
+def _nome_municipio_pessoa(pessoa):
+    if not pessoa:
+        return ""
+    if pessoa.get("codigo_municipio"):
+        return _nome_municipio(pessoa["codigo_municipio"])
+    partes = [pessoa.get("cidade"), pessoa.get("estado")]
+    return " / ".join(p for p in partes if p) or pessoa.get("pais") or ""
+
+
+def gerar_danfse_rascunho(empresa, *, nfse=None, preparo=None, comprimir=True):
+    """Gera o PDF do DANFSe para prévia ou rascunho com marca d'água, sem chamar a Sefin."""
+    if (nfse is None) == (preparo is None):
+        raise ValueError("Informe exatamente `nfse` ou `preparo`.")
+    parametros = ParametrosFiscais.obter()
+    if nfse is not None:
+        if nfse.situacao not in (S.RASCUNHO, S.REJEITADA):
+            raise ErroDeEmissao(
+                "O DANFSe de rascunho só existe para nota em rascunho ou rejeitada."
+            )
+        complementos = nfse.complementos or {}
+        tomador = nfse.tomador
+        servico = nfse.servico
+        totais = nfse.totais
+        competencia = nfse.competencia.isoformat()
+        serie = nfse.serie
+        numero_dps = nfse.numero_dps
+        ambiente = nfse.ambiente
+        codigo_prestacao = local_prestacao.da_nota(nfse, parametros)[0]
+        aliquota_issqn = aliquota_nota.avaliar_da_nota(
+            nfse, parametros, aliquota_nota.convenio_gravado(parametros)
+        ).para_dict()
+        ibs_cbs = servico_nfse.avaliar_ibs_cbs_da_nota(nfse, parametros)[0]
+        chave_substituida = nfse.substitui.chave if nfse.substitui_id else None
+    else:
+        complementos = preparo.complementos or {}
+        tomador = preparo.tomador
+        servico = preparo.servico
+        totais = preparo.totais
+        competencia = preparo.competencia.isoformat()
+        serie = parametros.serie_dps
+        numero_dps = None
+        ambiente = parametros.ambiente
+        codigo_prestacao = (complementos.get("local_prestacao") or {}).get(
+            "codigo"
+        ) or parametros.codigo_municipio_emissor
+        aliquota_issqn = preparo.aliquota_issqn or complementos.get("aliquota_issqn") or {}
+        ibs_cbs = complementos.get("ibs_cbs")
+        chave_substituida = None
+
+    destinatario = (
+        ((complementos.get("destinatario") or {}).get("dados") or None)
+        if ibs_cbs and ibs_cbs.get("indicador_destinatario") == 1
+        else None
+    )
+    codigo_incidencia = (
+        aliquota_issqn.get("municipio_incidencia")
+        or codigo_prestacao
+        or parametros.codigo_municipio_emissor
+    )
+    return gateway.gerar_danfse_rascunho(
+        {
+            "ambiente_producao": ambiente == ParametrosFiscais.Ambiente.PRODUCAO,
+            "competencia": competencia,
+            "serie": serie,
+            "numero_dps": numero_dps,
+            "municipio_emissor": _nome_municipio(parametros.codigo_municipio_emissor),
+            "municipio_tomador": _nome_municipio_pessoa(tomador),
+            "municipio_destinatario": _nome_municipio_pessoa(destinatario),
+            "municipio_prestacao": _nome_municipio(codigo_prestacao),
+            "municipio_incidencia": _nome_municipio(codigo_incidencia),
+            "codigo_municipio_incidencia": codigo_incidencia or "",
+            "prestador": {
+                "nome": empresa.razao_social,
+                "cnpj": empresa.cnpj,
+                "codigo_municipio": parametros.codigo_municipio_emissor,
+                "opcao_simples": parametros.opcao_simples,
+                "regime_apuracao_simples": parametros.regime_apuracao_simples,
+                "regime_especial": parametros.regime_especial,
+            },
+            "tomador": tomador,
+            "destinatario": destinatario,
+            "servico": servico,
+            "totais": totais,
+            "ibs_cbs": ibs_cbs,
+            "aliquota_issqn": aliquota_issqn,
+            "informacoes_complementares": complementos.get("informacoes_complementares", ""),
+            "percentual_total_tributos_simples": complementos.get(
+                "percentual_total_tributos_simples"
+            ),
+            "chave_substituida": chave_substituida,
+        },
+        comprimir=comprimir,
+    )

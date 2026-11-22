@@ -14,6 +14,7 @@ import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { useGridLocal } from '../../hooks/useGridLocal.js'
 import { useLista } from '../../hooks/useLista.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
+import { mascararCep, mascararCnpj, mascararCpf, mascararTelefone } from '../../utils/mascaras.js'
 
 const TIPOS = [
   { valor: 'pf', rotulo: 'Pessoa física (CPF)' },
@@ -33,24 +34,27 @@ const ENDERECOS = [
 ]
 const FILTRO_INICIAL = { busca: '', tipo: '', ativo: '', page: 1 }
 
+const mascararDocumentoPorTipo = (tipo, valor) => (tipo === 'pj' ? mascararCnpj(valor) : tipo === 'pf' ? mascararCpf(valor) : valor)
+
 function formularioDe(pessoa) {
+  const tipo = pessoa?.tipo ?? 'pf'
   const exterior = Boolean(pessoa?.pais)
   const brasil = Boolean(pessoa?.codigo_municipio || pessoa?.cep)
   return {
-    tipo: pessoa?.tipo ?? 'pf',
-    documento: pessoa?.documento_formatado ?? '',
+    tipo,
+    documento: mascararDocumentoPorTipo(tipo, pessoa?.documento_formatado ?? ''),
     nif: pessoa?.nif ?? '',
     motivo_sem_nif: pessoa?.motivo_sem_nif == null ? '' : String(pessoa.motivo_sem_nif),
     nome: pessoa?.nome ?? '',
     inscricao_municipal: pessoa?.inscricao_municipal ?? '',
-    telefone: pessoa?.telefone ?? '',
+    telefone: mascararTelefone(pessoa?.telefone ?? ''),
     emails: (pessoa?.emails_envio ?? []).join(', '),
     endereco: exterior ? 'exterior' : brasil || !pessoa ? 'brasil' : 'nenhum',
     logradouro: pessoa?.logradouro ?? '',
     numero: pessoa?.numero ?? '',
     complemento: pessoa?.complemento ?? '',
     bairro: pessoa?.bairro ?? '',
-    cep: pessoa?.cep ?? '',
+    cep: mascararCep(pessoa?.cep ?? ''),
     codigo_municipio: pessoa?.codigo_municipio ?? '',
     pais: pessoa?.pais ?? '',
     codigo_postal: pessoa?.codigo_postal ?? '',
@@ -129,7 +133,16 @@ function FormPessoa({ pessoa, opcoesDePerfil, aoSalvar, aoCancelar }) {
       <h2 className="text-lg text-gray-900 dark:text-gray-100">{novo ? 'Nova pessoa' : 'Editar pessoa'}</h2>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <CampoSelecao rotulo="Tipo de pessoa" opcoes={TIPOS} value={f.tipo} onChange={mudar('tipo')} erro={erros.tipo} />
+        <CampoSelecao
+          rotulo="Tipo de pessoa"
+          opcoes={TIPOS}
+          value={f.tipo}
+          onChange={(evento) => {
+            const novoTipo = evento.target.value
+            setF((atual) => ({ ...atual, tipo: novoTipo, documento: mascararDocumentoPorTipo(novoTipo, atual.documento) }))
+          }}
+          erro={erros.tipo}
+        />
         <Campo rotulo="Nome ou razão social" required value={f.nome} onChange={mudar('nome')} erro={erros.nome} />
       </div>
 
@@ -137,8 +150,11 @@ function FormPessoa({ pessoa, opcoesDePerfil, aoSalvar, aoCancelar }) {
         <Campo
           rotulo={f.tipo === 'pf' ? 'CPF' : 'CNPJ'}
           required
+          maxLength={f.tipo === 'pf' ? 14 : 18}
           value={f.documento}
-          onChange={mudar('documento')}
+          onChange={(evento) =>
+            setF((atual) => ({ ...atual, documento: mascararDocumentoPorTipo(atual.tipo, evento.target.value) }))
+          }
           erro={erros.documento}
           dica="Pode digitar com ou sem pontos e traço."
         />
@@ -179,7 +195,14 @@ function FormPessoa({ pessoa, opcoesDePerfil, aoSalvar, aoCancelar }) {
           onChange={mudar('inscricao_municipal')}
           erro={erros.inscricao_municipal}
         />
-        <Campo rotulo="Telefone" value={f.telefone} onChange={mudar('telefone')} erro={erros.telefone} />
+        <Campo
+          rotulo="Telefone"
+          inputMode="tel"
+          maxLength={15}
+          value={f.telefone}
+          onChange={(evento) => setF((atual) => ({ ...atual, telefone: mascararTelefone(evento.target.value) }))}
+          erro={erros.telefone}
+        />
         <Campo
           rotulo="E-mails para envio da nota"
           value={f.emails}
@@ -212,7 +235,14 @@ function FormPessoa({ pessoa, opcoesDePerfil, aoSalvar, aoCancelar }) {
             <Campo rotulo="Bairro" value={f.bairro} onChange={mudar('bairro')} erro={erros.bairro} />
             {f.endereco === 'brasil' && (
               <>
-                <Campo rotulo="CEP" value={f.cep} onChange={mudar('cep')} erro={erros.cep} />
+                <Campo
+                  rotulo="CEP"
+                  inputMode="numeric"
+                  maxLength={9}
+                  value={f.cep}
+                  onChange={(evento) => setF((atual) => ({ ...atual, cep: mascararCep(evento.target.value) }))}
+                  erro={erros.cep}
+                />
                 <SeletorMunicipio
                   rotulo="Município"
                   obrigatorio

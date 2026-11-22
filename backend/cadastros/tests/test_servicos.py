@@ -304,3 +304,54 @@ def test_servico_exige_oficial_vinculado_ativo_e_trava_campos_fiscais(api_de, em
         tentativa = api.patch(f"{URL}{criado.json()['id']}/", {campo: valor})
         assert tentativa.status_code == 400
         assert campo in tentativa.json()
+
+
+def test_linhas_distintas_com_mesmo_nbs_e_codigos_coexistem_na_mesma_vigencia(api_de, empresa_a):
+    api = api_de(empresa_a)
+    oficial = garantir_servico_oficial(empresa_a, codigo_tributacao_nacional="170101")
+
+    treinamento = api.post(
+        URL,
+        servico_json(
+            nome="Treinamento empresarial",
+            servico_oficial_id=oficial.pk,
+            vigencia_inicio="2026-01-01",
+            vigencia_fim="2026-12-31",
+        ),
+    )
+    consultoria = api.post(
+        URL,
+        servico_json(
+            nome="Consultoria empresarial",
+            servico_oficial_id=oficial.pk,
+            vigencia_inicio="2026-01-01",
+            vigencia_fim="2026-12-31",
+        ),
+    )
+    duplicada = api.post(
+        URL,
+        servico_json(
+            nome="  TREINAMENTO EMPRESARIAL ",
+            servico_oficial_id=oficial.pk,
+            vigencia_inicio="2026-06-01",
+        ),
+    )
+
+    assert treinamento.status_code == 201, treinamento.json()
+    assert consultoria.status_code == 201, consultoria.json()
+    assert duplicada.status_code == 400
+    assert "se sobrepõe" in duplicada.json()["vigencia_inicio"][0]
+
+    geral = api.get(f"{URL}vigente/", codigo_nacional="170101", data="2026-06-15")
+    assert geral.status_code == 200
+    assert geral.json()["outros_vigentes"] == 1
+
+    filtrada = api.get(
+        f"{URL}vigente/",
+        codigo_nacional="170101",
+        data="2026-06-15",
+        nome="consultoria empresarial",
+    )
+    assert filtrada.status_code == 200
+    assert filtrada.json()["nome"] == "Consultoria empresarial"
+    assert "outros_vigentes" not in filtrada.json()

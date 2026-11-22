@@ -14,7 +14,7 @@ from django.db import transaction
 from agendamentos.models import ModeloNfse, OrigemNfse
 from cadastros.models import Servico
 from documentos.services import envio_email, modelos_texto
-from fiscal.services import local_prestacao
+from fiscal.services import calculo, local_prestacao
 from fiscal.services import nfse as servico_nfse
 from fiscal.services.nfse import ErroDeNota
 
@@ -68,9 +68,7 @@ def dados_do_rascunho(modelo, *, data_execucao):
         erros["servico"] = "O serviço deste modelo não existe mais. Escolha outro no modelo."
     else:
         base = modelo.servico
-        servico = Servico.objects.vigente(
-            competencia, base.codigo_tributacao_nacional, base.codigo_tributacao_municipal
-        )
+        servico = Servico.objects.vigente_para_servico(competencia, base)
         if servico is None:
             erros["servico"] = (
                 f"O serviço “{base.nome}” não tem versão vigente em {competencia:%m/%Y}. "
@@ -142,13 +140,28 @@ def validar_modelo(modelo, *, hoje, com_geracao=True):
     return erros
 
 
-def erros_de_preparo(modelo, *, hoje):
+def tem_valor(modelo):
+    """Informa se o modelo define um valor próprio do serviço."""
+    servico = (modelo.valores or {}).get("servico")
+    return servico is not None and str(servico).strip() != ""
+
+
+def erros_de_preparo(modelo, *, hoje, exigir_valor=False):
     """Roda a validação da nota (sem gravar) e devolve os erros por campo."""
+    erros = {}
     try:
-        servico_nfse.preparar(dados_do_rascunho(modelo, data_execucao=hoje), hoje=hoje)
+        dados = dados_do_rascunho(modelo, data_execucao=hoje)
     except ErroDeNota as erro:
         return dict(erro.erros)
-    return {}
+    if not exigir_valor and not tem_valor(modelo):
+        for campo, mensagem in calculo.validar_complementares_sem_valor(modelo.valores).items():
+            erros[f"valores.{campo}"] = mensagem
+        dados["valores"] = {"servico": "1.00"}
+    try:
+        servico_nfse.preparar(dados, hoje=hoje)
+    except ErroDeNota as erro:
+        erros.update(erro.erros)
+    return erros
 
 
 def gerar_rascunho(modelo, *, usuario, data_execucao, execucao=None):
@@ -157,6 +170,15 @@ def gerar_rascunho(modelo, *, usuario, data_execucao, execucao=None):
     Tudo ou nada: se algo falhar, nem o rascunho nem a origem ficam. Levanta `ErroDeNota`.
     """
     dados = dados_do_rascunho(modelo, data_execucao=data_execucao)
+    if not tem_valor(modelo):
+        raise ErroDeNota(
+            {
+                "valores.servico": (
+                    "Este modelo não define o valor do serviço. "
+                    "Informe o valor no modelo ou use-o ao criar uma nova nota."
+                )
+            }
+        )
     with transaction.atomic():
         nfse = servico_nfse.criar_rascunho(dados, usuario=usuario, hoje=data_execucao)
         OrigemNfse.objects.create(

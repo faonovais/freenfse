@@ -25,6 +25,7 @@ export function ConfirmacaoProvider({ children }) {
   }, [])
 
   const aoConfirmar = useCallback(() => encerrar(true), [encerrar])
+  const aoAlternativo = useCallback(() => encerrar('alternativo'), [encerrar])
   const aoCancelar = useCallback(() => encerrar(false), [encerrar])
   const valor = useMemo(() => confirmar, [confirmar])
 
@@ -35,6 +36,7 @@ export function ConfirmacaoProvider({ children }) {
         aberto={pedido !== null}
         {...(pedido ?? {})}
         aoConfirmar={aoConfirmar}
+        aoAlternativo={aoAlternativo}
         aoCancelar={aoCancelar}
       />
     </ConfirmacaoContext>

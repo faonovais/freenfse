@@ -1,18 +1,33 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { modelos as apiModelos } from '../../api/agendamentos.js'
 import { pessoas as apiPessoas, servicos as apiServicos } from '../../api/cadastros.js'
 import { notas } from '../../api/fiscal.js'
 import Aviso from '../../components/Aviso.jsx'
 import BotaoAjuda from '../../components/BotaoAjuda.jsx'
 import Campo from '../../components/Campo.jsx'
+import CampoDecimal from '../../components/CampoDecimal.jsx'
 import CampoSelecao from '../../components/CampoSelecao.jsx'
 import NomeDoMunicipio from '../../components/NomeDoMunicipio.jsx'
 import SelectBusca from '../../components/SelectBusca.jsx'
 import SeletorMunicipio from '../../components/SeletorMunicipio.jsx'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
 import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
-import { formatarData, primeiroDiaDoMes } from '../../utils/formatar.js'
+import { abrirPdfBlob } from '../../utils/arquivo.js'
+import {
+  dataHojeIso,
+  formatarData,
+  primeiroDiaDoMes,
+  primeiroDiaDoMesAnterior,
+  renderizarTextoModelo,
+} from '../../utils/formatar.js'
+import {
+  apenasDigitos,
+  desmascararDecimal,
+  formatarDecimalParaEntrada,
+} from '../../utils/mascaras.js'
 import { BloqueiosDeEmissao } from './Notas.jsx'
 import { AMBIENTES, dinheiro } from './situacoes.js'
 
@@ -42,13 +57,13 @@ function formularioDe(nota) {
     tomador: nota.tomador_id ?? null,
     servico: nota.servico_id ?? null,
     competencia: nota.competencia,
-    valor: valores.servico ?? '',
-    desconto_incondicionado: valores.desconto_incondicionado ?? '',
-    desconto_condicionado: valores.desconto_condicionado ?? '',
-    deducao_valor: valores.deducao_valor ?? '',
-    deducao_percentual: valores.deducao_percentual ?? '',
+    valor: formatarDecimalParaEntrada(valores.servico ?? ''),
+    desconto_incondicionado: formatarDecimalParaEntrada(valores.desconto_incondicionado ?? ''),
+    desconto_condicionado: formatarDecimalParaEntrada(valores.desconto_condicionado ?? ''),
+    deducao_valor: formatarDecimalParaEntrada(valores.deducao_valor ?? ''),
+    deducao_percentual: formatarDecimalParaEntrada(valores.deducao_percentual ?? ''),
     informacoes: complementos.informacoes_complementares ?? '',
-    percentual_simples: complementos.percentual_total_tributos_simples ?? '',
+    percentual_simples: formatarDecimalParaEntrada(complementos.percentual_total_tributos_simples ?? ''),
     // Só o que a PRÓPRIA nota ajustou volta preenchido; o resto continua herdando do modelo ou da empresa.
     indicador_operacao: complementos.ibs_cbs_nota?.codigo_indicador_operacao ?? '',
     indicador_destinatario:
@@ -63,20 +78,25 @@ function formularioDe(nota) {
 /** Ajuste pontual de IBS/CBS (cIndOp e indDest): `null` = nada a ajustar (valem o serviço e a empresa). */
 function ibsCbsDe(f) {
   const ajuste = {}
-  if (f.indicador_operacao) ajuste.codigo_indicador_operacao = f.indicador_operacao
+  const indicador = apenasDigitos(f.indicador_operacao, 6)
+  if (indicador) ajuste.codigo_indicador_operacao = indicador
   if (f.indicador_destinatario !== '') ajuste.indicador_destinatario = Number(f.indicador_destinatario)
   return Object.keys(ajuste).length > 0 ? ajuste : null
 }
 
 /** Corpo da API: campos numéricos vazios vão como nulos. */
-function corpoDe(f) {
-  const numero = (valor) => (valor === '' ? null : valor)
+function corpoDe(f, modeloId = null) {
+  const numero = (valor) => {
+    const limpo = desmascararDecimal(valor)
+    return limpo === '' ? null : limpo
+  }
   return {
+    ...(modeloId != null ? { modelo: modeloId } : {}),
     tomador: f.tomador,
     servico: f.servico,
     competencia: f.competencia,
     valores: {
-      servico: f.valor,
+      servico: desmascararDecimal(f.valor),
       desconto_incondicionado: numero(f.desconto_incondicionado),
       desconto_condicionado: numero(f.desconto_condicionado),
       deducao_valor: numero(f.deducao_valor),
@@ -200,14 +220,54 @@ function Previa({ previa, ambiente, leiauteDescricao }) {
   )
 }
 
+function servicoVigentePara(lista, idOriginal, nomeOriginal) {
+  if (!idOriginal) return null
+  if (lista.some((s) => s.id === idOriginal)) return idOriginal
+  const porNome = nomeOriginal
+    ? lista.find((s) => s.nome?.toLowerCase() === nomeOriginal.toLowerCase())
+    : null
+  return porNome ? porNome.id : idOriginal
+}
+
+function formularioDoModelo(modelo) {
+  const competencia =
+    modelo.competencia_padrao === 'mes_anterior' ? primeiroDiaDoMesAnterior() : primeiroDiaDoMes()
+  const valores = modelo.valores ?? {}
+  return {
+    ...vazio(),
+    tomador: modelo.tomador ?? null,
+    servico: modelo.servico ?? null,
+    competencia,
+    valor: formatarDecimalParaEntrada(valores.servico ?? ''),
+    desconto_incondicionado: formatarDecimalParaEntrada(valores.desconto_incondicionado ?? ''),
+    desconto_condicionado: formatarDecimalParaEntrada(valores.desconto_condicionado ?? ''),
+    deducao_valor: formatarDecimalParaEntrada(valores.deducao_valor ?? ''),
+    deducao_percentual: formatarDecimalParaEntrada(valores.deducao_percentual ?? ''),
+    informacoes: renderizarTextoModelo(modelo.informacoes_complementares ?? '', {
+      competencia,
+      dataExecucao: dataHojeIso(),
+    }),
+    percentual_simples: formatarDecimalParaEntrada(modelo.percentual_total_tributos_simples ?? ''),
+    indicador_operacao: '',
+    indicador_destinatario: '',
+    municipio_prestacao: '',
+    destinatario: null,
+  }
+}
+
 export default function NotaForm() {
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
   const navegar = useNavigate()
   const confirmar = useConfirmacao()
+  const { temPermissao } = useAuth()
+  const modeloParamInicial = !id ? Number(searchParams.get('modelo') || 0) || null : null
   const [f, setF] = useState(vazio)
   const [inicial, setInicial] = useState(f)
   const [pessoas, setPessoas] = useState([])
   const [servicos, setServicos] = useState([])
+  const [modelosDisponiveis, setModelosDisponiveis] = useState([])
+  const [modeloId, setModeloId] = useState(null)
   const [prontidao, setProntidao] = useState(null)
   const [padroesDoModelo, setPadroesDoModelo] = useState(null) // o que o modelo do rascunho definia
   const [municipioDoModelo, setMunicipioDoModelo] = useState('') // município da prestação que o modelo definia
@@ -219,8 +279,26 @@ export default function NotaForm() {
   const [concluido, setConcluido] = useState(false)
   const [destino, setDestino] = useState(null)
   const [carregandoNota, setCarregandoNota] = useState(Boolean(id))
+  const servicoBaseDoModeloRef = useRef(null)
+  const aplicouModeloUrlRef = useRef(false)
+  const servicosRef = useRef(servicos)
+  const competenciaAtualRef = useRef(f.competencia)
+  const salvarRascunhoAoSairRef = useRef(null)
+  const salvarRascunhoAoSairEstavel = useCallback(() => salvarRascunhoAoSairRef.current?.(), [])
 
-  useFormularioSujo(!concluido && JSON.stringify(f) !== JSON.stringify(inicial))
+  useFormularioSujo(
+    !concluido && JSON.stringify(f) !== JSON.stringify(inicial),
+    'Há alterações não salvas. Deseja sair sem salvar ou guardar um rascunho antes?',
+    { aoSalvarRascunho: salvarRascunhoAoSairEstavel },
+  )
+
+  useEffect(() => {
+    servicosRef.current = servicos
+  }, [servicos])
+
+  useEffect(() => {
+    competenciaAtualRef.current = f.competencia
+  }, [f.competencia])
 
   // Só navega depois de o formulário deixar de estar "sujo" (senão o bloqueio de saída pergunta).
   useEffect(() => {
@@ -237,6 +315,65 @@ export default function NotaForm() {
       ativo = false
     }
   }, [])
+
+  const aplicarModelo = useCallback((modelo, { marcarInicial = false } = {}) => {
+    if (!modelo) return
+    const preenchido = formularioDoModelo(modelo)
+    if (preenchido.competencia === competenciaAtualRef.current && servicosRef.current.length > 0) {
+      preenchido.servico = servicoVigentePara(servicosRef.current, modelo.servico, modelo.servico_nome)
+    }
+    servicoBaseDoModeloRef.current = modelo.servico ? { id: modelo.servico, nome: modelo.servico_nome } : null
+    setPadroesDoModelo({
+      codigo_indicador_operacao: modelo.ibs_cbs_indicador_operacao || '',
+      indicador_destinatario: modelo.ibs_cbs_indicador_destinatario ?? null,
+    })
+    setMunicipioDoModelo(modelo.codigo_municipio_prestacao ?? '')
+    setDestinatarioDoModelo(modelo.destinatario ?? null)
+    setModeloId(modelo.id)
+    setPrevia(null)
+    setErros({})
+    setErroGeral('')
+    setF(preenchido)
+    if (marcarInicial) setInicial(preenchido)
+  }, [])
+
+  function limparModelo() {
+    servicoBaseDoModeloRef.current = null
+    setModeloId(null)
+    setPadroesDoModelo(null)
+    setMunicipioDoModelo('')
+    setDestinatarioDoModelo(null)
+    setPrevia(null)
+    setErros({})
+    setF(vazio())
+  }
+
+  useEffect(() => {
+    if (id) return undefined
+    let ativo = true
+    apiModelos.listar().then(async (r) => {
+      if (!ativo) return
+      const lista = r.ok ? (Array.isArray(r.dados) ? r.dados : (r.dados?.results ?? [])) : []
+      const ativos = lista.filter((m) => m.ativo)
+      let escolhido = modeloParamInicial ? ativos.find((m) => m.id === modeloParamInicial) : null
+      if (!escolhido && modeloParamInicial) {
+        const detalhe = await apiModelos.obter(modeloParamInicial)
+        if (ativo && detalhe.ok && detalhe.dados?.ativo) {
+          escolhido = detalhe.dados
+          ativos.unshift(escolhido)
+        }
+      }
+      if (!ativo) return
+      setModelosDisponiveis(ativos)
+      if (escolhido && !aplicouModeloUrlRef.current) {
+        aplicouModeloUrlRef.current = true
+        aplicarModelo(escolhido, { marcarInicial: true })
+      }
+    })
+    return () => {
+      ativo = false
+    }
+  }, [id, modeloParamInicial, aplicarModelo])
 
   useEffect(() => {
     if (!id) return undefined
@@ -264,7 +401,16 @@ export default function NotaForm() {
   useEffect(() => {
     let ativo = true
     apiServicos.listar({ vigente_em: f.competencia, ativo: 'true' }).then((r) => {
-      if (ativo && r.ok) setServicos(r.dados.results ?? r.dados)
+      if (!ativo || !r.ok) return
+      const lista = r.dados.results ?? r.dados
+      setServicos(lista)
+      const base = servicoBaseDoModeloRef.current
+      if (base) {
+        setF((atual) => {
+          const resolvido = servicoVigentePara(lista, atual.servico, base.nome)
+          return resolvido === atual.servico ? atual : { ...atual, servico: resolvido }
+        })
+      }
     })
     return () => {
       ativo = false
@@ -293,25 +439,39 @@ export default function NotaForm() {
     setF((atual) => ({ ...atual, [campo]: valor }))
   }
 
-  async function conferir(evento) {
-    evento.preventDefault()
+  async function consultarDoFormulario(acao) {
     setOcupado(true)
     setErros({})
     setErroGeral('')
-    const resposta = await notas.previa({ ...corpoDe(f), rascunho: id ? Number(id) : null })
+    const corpo = { ...corpoDe(f, !id ? modeloId : null), rascunho: id ? Number(id) : null }
+    const resposta = await acao(corpo)
     setOcupado(false)
     if (!resposta.ok) {
-      setPrevia(null)
       setErros(errosPorCampo(resposta))
       setErroGeral(mensagemErro(resposta))
+      return null
+    }
+    return resposta
+  }
+
+  async function conferir(evento) {
+    evento.preventDefault()
+    const resposta = await consultarDoFormulario(notas.previa)
+    if (!resposta) {
+      setPrevia(null)
       return
     }
     setPrevia(resposta.dados)
   }
 
+  async function visualizarDanfse() {
+    const resposta = await consultarDoFormulario(notas.previaDanfse)
+    if (resposta) abrirPdfBlob(resposta.blob, 'danfse-rascunho.pdf')
+  }
+
   /** Grava (cria ou corrige) o rascunho e devolve o id, ou `null` com o erro na tela. */
   async function gravar() {
-    const corpo = corpoDe(f)
+    const corpo = corpoDe(f, !id ? modeloId : null)
     const resposta = id ? await notas.alterar(id, corpo) : await notas.criar(corpo)
     if (!resposta.ok) {
       setErros(errosPorCampo(resposta))
@@ -320,6 +480,17 @@ export default function NotaForm() {
     }
     return resposta.dados.id
   }
+
+  async function salvarRascunhoAoSair() {
+    setOcupado(true)
+    const notaId = await gravar()
+    setOcupado(false)
+    return Boolean(notaId)
+  }
+
+  useEffect(() => {
+    salvarRascunhoAoSairRef.current = salvarRascunhoAoSair
+  })
 
   async function salvarRascunho() {
     setOcupado(true)
@@ -372,6 +543,37 @@ export default function NotaForm() {
       </div>
 
       <form onSubmit={conferir} aria-label="Dados da nota" className="mt-4 space-y-4 rounded border border-gray-200 p-4 dark:border-gray-800">
+        {!id && (temPermissao('agendamento.consultar') || modelosDisponiveis.length > 0) && (
+          <fieldset className="space-y-2 rounded border border-gray-200 p-3 dark:border-gray-800">
+            <legend className="px-1 text-sm font-medium">Modelo de NFS-e (opcional)</legend>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-60 flex-1">
+                <SelectBusca
+                  rotulo="Usar modelo de NFS-e"
+                  opcoes={modelosDisponiveis.map((m) => ({
+                    valor: m.id,
+                    rotulo: m.nome,
+                    detalhe: [m.tomador_nome, m.servico_nome].filter(Boolean).join(' · '),
+                  }))}
+                  valor={modeloId}
+                  aoMudar={(escolhidoId) => {
+                    const encontrado = modelosDisponiveis.find((m) => m.id === escolhidoId)
+                    if (encontrado) aplicarModelo(encontrado)
+                  }}
+                  placeholder="Escolha um modelo para preencher os campos"
+                  vazio="Nenhum modelo ativo disponível."
+                />
+              </div>
+              {modeloId !== null && (
+                <button type="button" className="botao-leve" onClick={limparModelo}>
+                  Limpar modelo
+                </button>
+              )}
+            </div>
+            {erros.modelo && <p className="text-xs text-estado-erro">{erros.modelo}</p>}
+          </fieldset>
+        )}
+
         <fieldset className="space-y-3">
           <legend className="text-sm">1. Quem contratou o serviço</legend>
           <SelectBusca
@@ -429,40 +631,40 @@ export default function NotaForm() {
         <fieldset className="space-y-3">
           <legend className="text-sm">3. Valores</legend>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Valor do serviço (R$)"
-              inputMode="decimal"
               required
               value={f.valor}
-              onChange={mudar('valor')}
+              aoMudar={escolher('valor')}
               erro={erros['valores.servico']}
             />
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Desconto incondicionado (R$)"
-              inputMode="decimal"
               value={f.desconto_incondicionado}
-              onChange={mudar('desconto_incondicionado')}
+              aoMudar={escolher('desconto_incondicionado')}
               erro={erros['valores.desconto_incondicionado']}
             />
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Desconto condicionado (R$)"
-              inputMode="decimal"
               value={f.desconto_condicionado}
-              onChange={mudar('desconto_condicionado')}
+              aoMudar={escolher('desconto_condicionado')}
               erro={erros['valores.desconto_condicionado']}
             />
-            <Campo
+            <CampoDecimal
+              tipo="moeda"
               rotulo="Dedução em valor (R$)"
-              inputMode="decimal"
               value={f.deducao_valor}
-              onChange={mudar('deducao_valor')}
+              aoMudar={escolher('deducao_valor')}
               erro={erros['valores.deducao_valor']}
             />
-            <Campo
+            <CampoDecimal
+              tipo="percentual"
               rotulo="Dedução em percentual (%)"
-              inputMode="decimal"
               value={f.deducao_percentual}
-              onChange={mudar('deducao_percentual')}
+              aoMudar={escolher('deducao_percentual')}
               erro={erros['valores.deducao_percentual']}
               dica="Use valor ou percentual, não os dois."
             />
@@ -488,11 +690,11 @@ export default function NotaForm() {
               onChange={mudar('informacoes')}
             />
           </div>
-          <Campo
+          <CampoDecimal
+            tipo="percentual"
             rotulo="Percentual aproximado de tributos — Simples Nacional (%)"
-            inputMode="decimal"
             value={f.percentual_simples}
-            onChange={mudar('percentual_simples')}
+            aoMudar={escolher('percentual_simples')}
             erro={erros.percentual_total_tributos_simples}
             dica="Só para ME/EPP optante pelo Simples. Em branco, a nota segue sem essa informação."
           />
@@ -503,7 +705,10 @@ export default function NotaForm() {
                 inputMode="numeric"
                 maxLength={6}
                 value={f.indicador_operacao}
-                onChange={mudar('indicador_operacao')}
+                onChange={(evento) => {
+                  setPrevia(null)
+                  setF((atual) => ({ ...atual, indicador_operacao: apenasDigitos(evento.target.value, 6) }))
+                }}
                 erro={erros.ibs_cbs}
                 dica={
                   indicadorHerdado
@@ -550,9 +755,17 @@ export default function NotaForm() {
         </fieldset>
 
         <Aviso tipo="erro">{erroGeral && Object.keys(erros).length === 0 ? erroGeral : ''}</Aviso>
-        <button type="submit" className="botao" disabled={ocupado}>
-          Conferir a nota
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className="botao" disabled={ocupado}>
+            Conferir a nota
+          </button>
+          <button type="button" className="botao-leve" disabled={ocupado} onClick={visualizarDanfse}>
+            Visualizar DANFSe (rascunho)
+          </button>
+          <button type="button" className="botao-leve" disabled={ocupado} onClick={salvarRascunho}>
+            Salvar rascunho
+          </button>
+        </div>
       </form>
 
       {previa && (
@@ -561,9 +774,6 @@ export default function NotaForm() {
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="botao" disabled={ocupado || !podeEmitir} onClick={emitir}>
               Emitir nota
-            </button>
-            <button type="button" className="botao-leve" disabled={ocupado} onClick={salvarRascunho}>
-              Salvar rascunho
             </button>
           </div>
           {!podeEmitir && (
