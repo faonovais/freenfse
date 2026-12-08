@@ -7,7 +7,9 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.models import Empresa, ServicoOficial, Usuario, VinculoUsuarioEmpresa
+from core import cnaes, naturezas_juridicas
+from core.models import Empresa, Municipio, ServicoOficial, Usuario, VinculoUsuarioEmpresa
+from core.municipios import normalizar_nome
 from core.permissoes import PERFIL_MASTER, Perfil, permissoes_do_perfil
 from core.services import acesso, empresas, usuarios, vinculos
 
@@ -32,9 +34,12 @@ def _empresa_para_o_frontend(empresa, perfil, permissoes):
     return {
         "id": empresa.pk,
         "razao_social": empresa.razao_social,
-        "nome_exibicao": empresa.nome_exibicao,
+        "nome_fantasia": empresa.nome_fantasia,
+        "nome_exibicao": empresa.nome_fantasia,
         "cnpj": empresa.cnpj,
         "cnpj_formatado": empresa.cnpj_formatado,
+        "cnae_principal": empresa.cnae_principal,
+        "cnaes_secundarios": empresa.cnaes_secundarios,
         "perfil": perfil,
         "permissoes": sorted(permissoes),
     }
@@ -110,13 +115,13 @@ class EmpresaViewSet(_AdminGlobalViewSet):
     serializer_class = EmpresaSerializer
 
     def get_queryset(self):
-        """Filtros opcionais: `busca` (razão social, nome para exibição ou CNPJ) e `ativo`."""
+        """Filtros opcionais: `busca` (razão social, nome fantasia ou CNPJ) e `ativo`."""
         consulta = super().get_queryset()
         busca = self.request.query_params.get("busca", "").strip()
         if busca:
             consulta = (
                 consulta.filter(razao_social__icontains=busca)
-                | consulta.filter(nome_exibicao__icontains=busca)
+                | consulta.filter(nome_fantasia__icontains=busca)
                 | consulta.filter(
                     cnpj__icontains=busca.replace(".", "").replace("/", "").replace("-", "")
                 )
@@ -149,6 +154,43 @@ class EmpresaViewSet(_AdminGlobalViewSet):
             "codigo_indicador_operacao",
         )
         return Response(ServicoOficialResumoSerializer(itens, many=True).data)
+
+    @action(detail=False, methods=["get"], url_path="referencias-cadastrais")
+    def referencias_cadastrais(self, request):
+        """Opções e tabelas oficiais (porte, tributação, naturezas jurídicas e CNAEs)."""
+        return Response(
+            {
+                "portes": [{"valor": v, "rotulo": r} for v, r in Empresa.Porte.choices],
+                "formas_apuracao": [
+                    {"valor": v, "rotulo": r} for v, r in Empresa.FormaApuracao.choices
+                ],
+                "regimes_apuracao_simples": [
+                    {"valor": v, "rotulo": r} for v, r in Empresa.RegimeApuracaoSimples.choices
+                ],
+                "naturezas_juridicas": naturezas_juridicas.todos(),
+                "cnaes": cnaes.todos(),
+            }
+        )
+
+    @action(detail=False, methods=["get"], url_path="municipios")
+    def municipios(self, request):
+        """Busca municípios do IBGE na administração global (sem exigir X-Empresa)."""
+        params = request.query_params
+        consulta = Municipio.objects.all()
+        codigo = "".join(c for c in params.get("codigo", "") if c.isdigit())
+        if codigo:
+            consulta = consulta.filter(codigo=codigo)
+        busca = params.get("busca", "").strip()
+        if busca:
+            consulta = consulta.filter(nome_busca__contains=normalizar_nome(busca))
+        if not (codigo or busca):
+            return Response([])
+        return Response(
+            [
+                {"codigo": m.codigo, "nome": m.nome, "uf": m.uf}
+                for m in consulta.order_by("nome", "uf")[:20]
+            ]
+        )
 
 
 class UsuarioViewSet(_AdminGlobalViewSet):

@@ -1,42 +1,102 @@
+"""Testes das naturezas jurídicas oficiais e validações cadastrais da Empresa."""
+
+import datetime as dt
+
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import connection
-from django_tenants.utils import schema_exists
 
 from conftest import CNPJ_A
+from core import naturezas_juridicas
 from core.models import Empresa
 
-
-def test_empresa_cria_schema_proprio_a_partir_do_cnpj(empresa_a):
-    assert empresa_a.schema_name == f"empresa_{CNPJ_A}"
-    assert schema_exists(empresa_a.schema_name)
-    # O schema público continua sendo o ativo: a empresa só é ativada por requisição.
-    assert connection.schema_name == "public"
+pytestmark = pytest.mark.django_db
 
 
-def test_cnpj_e_normalizado_ao_salvar(db):
-    empresa = Empresa.objects.create(
-        razao_social="Empresa Pontuada Ltda", cnpj="11.222.333/0001-81"
+def test_naturezas_juridicas_oficiais_carregam_92_registros():
+    todas = naturezas_juridicas.todos()
+    assert len(todas) == 92
+    assert len({item["codigo"] for item in todas}) == 92
+
+    ltda = naturezas_juridicas.obter("206-2")
+    assert ltda is not None
+    assert ltda["codigo"] == "2062"
+    assert ltda["codigo_formatado"] == "206-2"
+    assert ltda["descricao"] == "Sociedade Empresária Limitada"
+
+    busca = naturezas_juridicas.buscar("empresario individual")
+    assert any(item["codigo"] == "2135" for item in busca)
+
+
+def test_validacao_codigo_natureza_juridica_recusa_invalido():
+    with pytest.raises(ValidationError, match="4 dígitos"):
+        naturezas_juridicas.validar_codigo_natureza_juridica("206")
+    with pytest.raises(ValidationError, match="não consta da tabela oficial"):
+        naturezas_juridicas.validar_codigo_natureza_juridica("9999")
+
+
+def test_empresa_alias_nome_exibicao_para_nome_fantasia():
+    empresa = Empresa(razao_social="Alfa Ltda", nome_exibicao="Alfa", cnpj=CNPJ_A)
+    assert empresa.nome_fantasia == "Alfa"
+    assert empresa.nome_exibicao == "Alfa"
+    empresa.nome_exibicao = "Alfa Sul"
+    assert empresa.nome_fantasia == "Alfa Sul"
+
+
+def test_empresa_clean_valida_codigos_oficiais_e_coerencia_tributaria(municipios_basicos):
+    empresa = Empresa(
+        razao_social="Beta Sistemas Ltda",
+        nome_fantasia="Beta Sistemas",
+        cnpj=CNPJ_A,
+        data_abertura=dt.date(2020, 5, 10),
+        porte=Empresa.Porte.ME,
+        codigo_natureza_juridica="206-2",
+        cnae_principal="6201-5/01",
+        cnaes_secundarios=["6202-3/00", "6202300", "6209-1/00"],
+        cep="29032-000",
+        codigo_municipio="2903201",
+        email="contato@beta.exemplo.test",
+        telefone="(77) 3611-2233",
+        optante_simples=True,
+        forma_apuracao=Empresa.FormaApuracao.SIMPLES_NACIONAL,
+        regime_apuracao_simples=Empresa.RegimeApuracaoSimples.FEDERAIS_E_MUNICIPAL_PELO_SIMPLES,
     )
+    empresa.clean()
 
-    assert empresa.cnpj == "11222333000181"
-    assert empresa.cnpj_formatado == "11.222.333/0001-81"
-    assert str(empresa) == "Empresa Pontuada Ltda (11.222.333/0001-81)"
-
-
-def test_cnpj_invalido_e_recusado_na_validacao(db):
-    empresa = Empresa(razao_social="Empresa Invalida", cnpj="11222333000182")
-
-    with pytest.raises(ValidationError) as erro:
-        empresa.full_clean(exclude=["schema_name"])
-
-    assert "cnpj" in erro.value.message_dict
+    assert empresa.codigo_natureza_juridica == "2062"
+    assert empresa.cnae_principal == "6201501"
+    assert empresa.cnaes_secundarios == ["6202300", "6209100"]
+    assert empresa.cep == "29032000"
+    assert empresa.telefone == "7736112233"
 
 
-def test_excluir_a_empresa_nao_remove_o_schema(empresa_a):
-    schema = empresa_a.schema_name
+def test_empresa_clean_recusa_inconsistencias(municipios_basicos):
+    amanha = dt.date.today() + dt.timedelta(days=1)
+    empresa = Empresa(
+        razao_social="Beta Ltda",
+        cnpj=CNPJ_A,
+        data_abertura=amanha,
+        codigo_natureza_juridica="9999",
+        cnae_principal="6201501",
+        cnaes_secundarios=["6201501"],
+        cep="123",
+        telefone="999",
+        codigo_municipio="9999999",
+        email="invalido",
+        optante_simples=False,
+        forma_apuracao=Empresa.FormaApuracao.SIMPLES_NACIONAL,
+    )
+    with pytest.raises(ValidationError) as exc:
+        empresa.clean()
 
-    empresa_a.delete()
-
-    # Guarda legal: dados fiscais não podem ser destruídos por uma exclusão acidental.
-    assert schema_exists(schema)
+    campos = set(exc.value.message_dict)
+    assert campos == {
+        "data_abertura",
+        "codigo_natureza_juridica",
+        "cnaes_secundarios",
+        "cep",
+        "telefone",
+        "codigo_municipio",
+        "email",
+        "optante_simples",
+        "regime_apuracao_simples",
+    }

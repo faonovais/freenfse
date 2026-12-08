@@ -132,16 +132,16 @@ describe('administração de empresas', () => {
     expect(chamadas.find((chamada) => chamada.metodo === 'PATCH').corpo).toEqual({ razao_social: 'Alfa Agro Ltda' })
   })
 
-  it('permite cadastrar e alterar o Nome para exibição da empresa', async () => {
-    const comApelido = { ...EMPRESAS_API[0], nome_exibicao: 'Grupo Alfa' }
+  it('permite cadastrar e alterar o Nome fantasia da empresa', async () => {
+    const comFantasia = { ...EMPRESAS_API[0], nome_fantasia: 'Grupo Alfa' }
     const { chamadas } = montarApp({
       rota: '/admin/empresas',
       rotasApi: rotasAutenticado({
         eu,
         extras: {
-          [`GET ${ADMIN}/empresas/`]: { status: 200, dados: [comApelido] },
-          [`POST ${ADMIN}/empresas/`]: { status: 201, dados: comApelido },
-          [`PATCH ${ADMIN}/empresas/1/`]: { status: 200, dados: comApelido },
+          [`GET ${ADMIN}/empresas/`]: { status: 200, dados: [comFantasia] },
+          [`POST ${ADMIN}/empresas/`]: { status: 201, dados: comFantasia },
+          [`PATCH ${ADMIN}/empresas/1/`]: { status: 200, dados: comFantasia },
         },
       }),
     })
@@ -152,27 +152,27 @@ describe('administração de empresas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nova empresa' }))
     const formNovo = screen.getByRole('form', { name: 'Nova empresa' })
     fireEvent.change(within(formNovo).getByLabelText('Razão social'), { target: { value: 'Empresa Nova Ltda' } })
-    fireEvent.change(within(formNovo).getByLabelText('Nome para exibição'), { target: { value: '  Nova Matriz  ' } })
+    fireEvent.change(within(formNovo).getByLabelText('Nome fantasia'), { target: { value: '  Nova Matriz  ' } })
     fireEvent.change(within(formNovo).getByLabelText('CNPJ'), { target: { value: '11.222.333/0001-81' } })
     fireEvent.click(within(formNovo).getByRole('button', { name: 'Criar empresa' }))
 
     await waitFor(() => expect(chamadas.some((chamada) => chamada.metodo === 'POST')).toBe(true))
     expect(chamadas.find((chamada) => chamada.metodo === 'POST').corpo).toEqual({
       razao_social: 'Empresa Nova Ltda',
-      nome_exibicao: 'Nova Matriz',
+      nome_fantasia: 'Nova Matriz',
       cnpj: '11.222.333/0001-81',
     })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Editar Empresa Alfa Ltda' }))
     const formEditar = screen.getByRole('form', { name: 'Editar empresa' })
-    expect(within(formEditar).getByLabelText('Nome para exibição')).toHaveValue('Grupo Alfa')
-    fireEvent.change(within(formEditar).getByLabelText('Nome para exibição'), { target: { value: 'Alfa Matriz' } })
+    expect(within(formEditar).getByLabelText('Nome fantasia')).toHaveValue('Grupo Alfa')
+    fireEvent.change(within(formEditar).getByLabelText('Nome fantasia'), { target: { value: 'Alfa Matriz' } })
     fireEvent.click(within(formEditar).getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(chamadas.some((chamada) => chamada.metodo === 'PATCH')).toBe(true))
     expect(chamadas.find((chamada) => chamada.metodo === 'PATCH').corpo).toEqual({
       razao_social: 'Empresa Alfa Ltda',
-      nome_exibicao: 'Alfa Matriz',
+      nome_fantasia: 'Alfa Matriz',
     })
   })
 
@@ -254,8 +254,10 @@ describe('administração de empresas', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Nova empresa' }))
     const formNovo = screen.getByRole('form', { name: 'Nova empresa' })
+    fireEvent.click(within(formNovo).getByRole('tab', { name: 'Serviços oficiais' }))
     const caixa = await within(formNovo).findByRole('checkbox', { name: /115021000/ })
     fireEvent.click(caixa)
+    fireEvent.click(within(formNovo).getByRole('tab', { name: 'Dados cadastrais' }))
     fireEvent.change(within(formNovo).getByLabelText('Razão social'), { target: { value: 'Empresa Serviços Ltda' } })
     fireEvent.change(within(formNovo).getByLabelText('CNPJ'), { target: { value: '11.222.333/0001-81' } })
     fireEvent.click(within(formNovo).getByRole('button', { name: 'Criar empresa' }))
@@ -269,12 +271,143 @@ describe('administração de empresas', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Editar Empresa Alfa Ltda' }))
     const formEditar = screen.getByRole('form', { name: 'Editar empresa' })
+    fireEvent.click(within(formEditar).getByRole('tab', { name: 'Serviços oficiais' }))
     fireEvent.click(within(formEditar).getByRole('checkbox', { name: /115021000/ }))
     fireEvent.click(within(formEditar).getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(chamadas.some((chamada) => chamada.metodo === 'PATCH')).toBe(true))
     expect(chamadas.find((chamada) => chamada.metodo === 'PATCH').corpo).toEqual({
       razao_social: 'Empresa Alfa Ltda',
+      servicos_oficiais: [7],
+    })
+  })
+
+  it('preenche dados completos do Cartão CNPJ nas abas, filtra serviços por CNAE e muda para aba com erro', async () => {
+    const referencias = {
+      portes: [
+        { valor: 'mei', rotulo: 'MEI (Microempreendedor Individual)' },
+        { valor: 'me', rotulo: 'ME (Microempresa)' },
+      ],
+      formas_apuracao: [
+        { valor: 'simples_nacional', rotulo: 'Simples Nacional (ME ou EPP)' },
+        { valor: 'outro', rotulo: 'Outro' },
+      ],
+      regimes_apuracao_simples: [{ valor: 1, rotulo: 'Tributos federais e municipal pelo Simples' }],
+      naturezas_juridicas: [{ codigo: '2062', codigo_formatado: '206-2', descricao: 'Sociedade Empresária Limitada', grupo: 'Entidades Empresariais' }],
+      cnaes: [
+        { codigo: '6201501', codigo_formatado: '6201-5/01', descricao: 'Desenvolvimento de programas de computador sob encomenda' },
+        { codigo: '6202300', codigo_formatado: '6202-3/00', descricao: 'Desenvolvimento e licenciamento de programas de computador customizáveis' },
+      ],
+    }
+    const servicosCatalogo = [
+      {
+        id: 7,
+        codigo_cnae: '6201501',
+        cnae_formatado: '6201-5/01',
+        codigo_tributacao_nacional: '010101',
+        descricao_item_lc116: 'Desenvolvimento sob encomenda',
+        nbs: '115021000',
+        c_class_trib: '000001',
+        codigo_indicador_operacao: '100301',
+      },
+      {
+        id: 8,
+        codigo_cnae: '6920601',
+        cnae_formatado: '6920-6/01',
+        codigo_tributacao_nacional: '171901',
+        descricao_item_lc116: 'Contabilidade',
+        nbs: '113019000',
+        c_class_trib: '000001',
+        codigo_indicador_operacao: '100301',
+      },
+    ]
+    let tentativa = 0
+    const { chamadas } = montarApp({
+      rota: '/admin/empresas',
+      rotasApi: rotasAutenticado({
+        eu,
+        extras: {
+          [`GET ${ADMIN}/empresas/`]: { status: 200, dados: [] },
+          [`GET ${ADMIN}/empresas/referencias-cadastrais/`]: { status: 200, dados: referencias },
+          [`GET ${ADMIN}/empresas/servicos-oficiais/`]: { status: 200, dados: servicosCatalogo },
+          [`GET ${ADMIN}/empresas/municipios/`]: {
+            status: 200,
+            dados: [{ codigo: '2903201', nome: 'Barreiras', uf: 'BA' }],
+          },
+          [`POST ${ADMIN}/empresas/`]: () => {
+            tentativa += 1
+            if (tentativa === 1) return { status: 400, dados: { cep: ['O CEP deve ter 8 dígitos.'] } }
+            return { status: 201, dados: EMPRESAS_API[0] }
+          },
+        },
+      }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nova empresa' }))
+    const form = screen.getByRole('form', { name: 'Nova empresa' })
+    await waitFor(() => expect(within(form).getByRole('option', { name: /ME \(Microempresa\)/ })).toBeInTheDocument())
+
+    fireEvent.change(within(form).getByLabelText('CNPJ'), { target: { value: '11222333000181' } })
+    fireEvent.change(within(form).getByLabelText('Data de abertura'), { target: { value: '2020-03-15' } })
+    fireEvent.change(within(form).getByLabelText('Razão social'), { target: { value: 'Alfa Software Ltda' } })
+    fireEvent.change(within(form).getByLabelText('Nome fantasia'), { target: { value: 'Alfa Tech' } })
+    fireEvent.change(within(form).getByLabelText('Porte'), { target: { value: 'me' } })
+
+    fireEvent.click(within(form).getByRole('combobox', { name: 'Natureza jurídica' }))
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /206-2/ }))
+
+    fireEvent.click(within(form).getByRole('combobox', { name: 'CNAE principal' }))
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /6201-5\/01/ }))
+
+    fireEvent.click(within(form).getByRole('combobox', { name: 'CNAEs secundários' }))
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /6202-3\/00/ }))
+
+    // Aba Serviços oficiais filtra pelo CNAE principal/secundário por padrão e permite exibir outros CNAEs.
+    fireEvent.click(within(form).getByRole('tab', { name: 'Serviços oficiais' }))
+    expect(within(form).getByRole('checkbox', { name: /010101/ })).toBeInTheDocument()
+    expect(within(form).queryByRole('checkbox', { name: /171901/ })).not.toBeInTheDocument()
+    fireEvent.click(within(form).getByRole('checkbox', { name: 'Exibir serviços oficiais de outros CNAEs' }))
+    expect(within(form).getByRole('checkbox', { name: /171901/ })).toBeInTheDocument()
+    fireEvent.click(within(form).getByRole('checkbox', { name: /010101/ }))
+
+    // Aba Tributação marca Simples Nacional e regime 1.
+    fireEvent.click(within(form).getByRole('tab', { name: 'Tributação' }))
+    fireEvent.change(within(form).getByLabelText('Forma de apuração de imposto'), { target: { value: 'simples_nacional' } })
+    expect(within(form).getByLabelText('Optante pelo Simples Nacional')).toHaveValue('sim')
+    fireEvent.change(within(form).getByLabelText('Regime de apuração do Simples'), { target: { value: '1' } })
+
+    // Volta para Dados cadastrais e submete com erro na aba Endereço e contato (CEP inválido) para checar troca de aba.
+    fireEvent.click(within(form).getByRole('tab', { name: 'Dados cadastrais' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Criar empresa' }))
+
+    expect(await within(form).findByText('O CEP deve ter 8 dígitos.')).toBeInTheDocument()
+    expect(within(form).getByRole('tab', { name: 'Endereço e contato' })).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.change(within(form).getByLabelText('CEP'), { target: { value: '47800000' } })
+    fireEvent.change(within(form).getByLabelText('Logradouro'), { target: { value: 'Rua Central' } })
+    fireEvent.change(within(form).getByLabelText('Inscrição municipal'), { target: { value: '12345' } })
+    fireEvent.change(within(form).getByLabelText('Município'), { target: { value: 'Barreiras' } })
+    fireEvent.mouseDown(await within(form).findByRole('option', { name: /Barreiras\/BA/ }, { timeout: 2000 }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Criar empresa' }))
+
+    await waitFor(() => expect(chamadas.filter((c) => c.metodo === 'POST')).toHaveLength(2))
+    const ultimoEnvio = chamadas.filter((c) => c.metodo === 'POST')[1].corpo
+    expect(ultimoEnvio).toEqual({
+      razao_social: 'Alfa Software Ltda',
+      cnpj: '11.222.333/0001-81',
+      nome_fantasia: 'Alfa Tech',
+      data_abertura: '2020-03-15',
+      porte: 'me',
+      codigo_natureza_juridica: '2062',
+      cnae_principal: '6201501',
+      cnaes_secundarios: ['6202300'],
+      cep: '47800-000',
+      logradouro: 'Rua Central',
+      codigo_municipio: '2903201',
+      inscricao_municipal: '12345',
+      optante_simples: true,
+      forma_apuracao: 'simples_nacional',
+      regime_apuracao_simples: 1,
       servicos_oficiais: [7],
     })
   })

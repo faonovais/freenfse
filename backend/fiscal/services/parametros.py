@@ -2,8 +2,9 @@
 
 from django.db import transaction
 from django.utils import timezone
+from django_tenants.utils import schema_context
 
-from core.models import LogAuditoria, Municipio
+from core.models import Empresa, LogAuditoria, Municipio
 from core.services import auditoria
 from fiscal import gateway
 from fiscal.models import Certificado, ParametrosFiscais
@@ -39,6 +40,47 @@ class ErroDeVerificacao(Exception):
 
 class ErroDeConsultaExterna(Exception):
     """A consulta ao ambiente nacional falhou (rede, serviço fora do ar ou recusa)."""
+
+
+def _sincronizar_empresa(empresa, parametros):
+    if not isinstance(empresa, Empresa):
+        return
+    regime = parametros.regime_tributario
+    optante = regime in (
+        ParametrosFiscais.RegimeTributario.MEI,
+        ParametrosFiscais.RegimeTributario.SIMPLES_NACIONAL,
+    )
+    if (
+        regime == ParametrosFiscais.RegimeTributario.OUTRO
+        and empresa.forma_apuracao == Empresa.FormaApuracao.IMUNE_ISENTA
+    ):
+        forma = Empresa.FormaApuracao.IMUNE_ISENTA
+    else:
+        forma = regime
+    apuracao = (
+        parametros.regime_apuracao_simples
+        if regime == ParametrosFiscais.RegimeTributario.SIMPLES_NACIONAL
+        else None
+    )
+    campos = []
+    if empresa.codigo_municipio != parametros.codigo_municipio_emissor:
+        empresa.codigo_municipio = parametros.codigo_municipio_emissor
+        campos.append("codigo_municipio")
+    if empresa.optante_simples != optante:
+        empresa.optante_simples = optante
+        campos.append("optante_simples")
+    if empresa.forma_apuracao != forma:
+        empresa.forma_apuracao = forma
+        campos.append("forma_apuracao")
+    if empresa.regime_apuracao_simples != apuracao:
+        empresa.regime_apuracao_simples = apuracao
+        campos.append("regime_apuracao_simples")
+    if regime == ParametrosFiscais.RegimeTributario.MEI and empresa.porte != Empresa.Porte.MEI:
+        empresa.porte = Empresa.Porte.MEI
+        campos.append("porte")
+    if campos:
+        with schema_context("public"):
+            empresa.save(update_fields=[*campos, "atualizado_em"])
 
 
 def atualizar_parametros(*, request, dados, confirmar_producao=False):
@@ -84,6 +126,15 @@ def atualizar_parametros(*, request, dados, confirmar_producao=False):
             for campo in CAMPOS_EDITAVEIS
             if antes[campo] != getattr(parametros, campo)
         }
+        if any(
+            chave in alterados
+            for chave in (
+                "codigo_municipio_emissor",
+                "regime_tributario",
+                "regime_apuracao_simples",
+            )
+        ):
+            _sincronizar_empresa(getattr(request, "empresa", None), parametros)
         if alterados:
             auditoria.registrar(
                 LogAuditoria.Acao.PARAMETROS_ALTERADOS, request=request, alvo="parametros-fiscais",

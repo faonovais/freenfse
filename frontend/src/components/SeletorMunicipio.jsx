@@ -20,6 +20,7 @@ export default function SeletorMunicipio({
   obrigatorio = false,
   padrao = null,
   textoDoPadrao = 'Padrão',
+  apiMunicipios = municipios,
 }) {
   const id = useId()
   const idMensagem = `${id}-mensagem`
@@ -36,19 +37,19 @@ export default function SeletorMunicipio({
       setEscolhido(null)
       return undefined
     }
-    municipios.obterPorCodigo(valor).then((resposta) => {
+    apiMunicipios.obterPorCodigo(valor).then((resposta) => {
       if (ativo && resposta.ok && resposta.dados.length > 0) setEscolhido(resposta.dados[0])
     })
     return () => {
       ativo = false
     }
-  }, [valor])
+  }, [valor, apiMunicipios])
 
   useEffect(() => {
     if (busca.trim().length < 2) return undefined
     let ativo = true
     const temporizador = setTimeout(() => {
-      municipios.buscar(busca.trim()).then((resposta) => {
+      apiMunicipios.buscar(busca.trim()).then((resposta) => {
         if (ativo) setResultados(resposta.ok ? resposta.dados : [])
       })
     }, ESPERA_DA_BUSCA_MS)
@@ -56,7 +57,7 @@ export default function SeletorMunicipio({
       ativo = false
       clearTimeout(temporizador)
     }
-  }, [busca])
+  }, [busca, apiMunicipios])
 
   function escolher(municipio) {
     setEscolhido(municipio)

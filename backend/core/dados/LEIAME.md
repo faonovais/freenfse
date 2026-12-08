@@ -166,3 +166,19 @@ python manage.py atualizar_cnaes_ibge
 | Registros | 1.332 subclasses (7 dígitos únicos) |
 | SHA-256 de `cnaes_ibge.json` | `0a439a207f79aecc4e5ec799f40dd1991fd509b1f68b59ef5fdc74281d2fa2b5` |
 
+---
+
+# Tabela de Natureza Jurídica 2021 (`naturezas_juridicas.json`)
+
+Lista oficial dos **92 códigos de Natureza Jurídica** da CONCLA/IBGE adotada pela Receita Federal no
+cadastro CNPJ (`1xx` Administração Pública, `2xx` Entidades Empresariais, `3xx` Entidades sem
+Fins Lucrativos, `4xx` Pessoas Físicas e `5xx` Instituições Extraterritoriais), usada offline
+por `core.naturezas_juridicas` no cadastro completo da empresa.
+
+| Item | Valor |
+|---|---|
+| Fonte oficial | CONCLA / IBGE — Tabela de Natureza Jurídica 2021 (adotada pela RFB no cadastro CNPJ) |
+| Endereço | `https://concla.ibge.gov.br/estrutura/natjur-estrutura/natureza-juridica-2021` |
+| Obtida em | **2026-12-08** |
+| Registros | 92 códigos em 5 grupos (`000-0`) |
+| SHA-256 de `naturezas_juridicas.json` | `688f4d3e90a7a796b5dc3232b5a4923f1940722d114ea3af4957a6942503fbb5` |

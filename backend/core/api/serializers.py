@@ -4,7 +4,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as ErroDjango
 from rest_framework import serializers
 
-from core.models import Empresa, ServicoOficial, Usuario, VinculoUsuarioEmpresa
+from core import cnaes, naturezas_juridicas
+from core.models import Empresa, Municipio, ServicoOficial, Usuario, VinculoUsuarioEmpresa
 from core.permissoes import catalogo
 from core.services import acesso
 from core.validators import normalizar_cnpj, validar_cnpj
@@ -35,9 +36,15 @@ class ServicoOficialResumoSerializer(serializers.ModelSerializer):
 
 
 class EmpresaSerializer(serializers.ModelSerializer):
-    """Empresa (tenant). O CNPJ só é definido na criação."""
+    """Empresa (tenant) com dados completos do Cartão CNPJ. O CNPJ só é definido na criação."""
 
     cnpj_formatado = serializers.CharField(read_only=True)
+    nome_exibicao = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    natureza_juridica_formatada = serializers.SerializerMethodField()
+    natureza_juridica_descricao = serializers.SerializerMethodField()
+    cnae_principal_formatado = serializers.SerializerMethodField()
+    cnae_principal_descricao = serializers.SerializerMethodField()
+    municipio_nome = serializers.SerializerMethodField()
     servicos_oficiais = serializers.PrimaryKeyRelatedField(
         many=True, queryset=ServicoOficial.objects.all(), required=False
     )
@@ -45,14 +52,61 @@ class EmpresaSerializer(serializers.ModelSerializer):
         source="servicos_oficiais", many=True, read_only=True
     )
 
+    CAMPOS_VALIDACAO = (
+        "razao_social",
+        "nome_fantasia",
+        "cnpj",
+        "data_abertura",
+        "porte",
+        "codigo_natureza_juridica",
+        "cnae_principal",
+        "cnaes_secundarios",
+        "cep",
+        "logradouro",
+        "numero",
+        "complemento",
+        "bairro",
+        "codigo_municipio",
+        "inscricao_municipal",
+        "email",
+        "telefone",
+        "optante_simples",
+        "forma_apuracao",
+        "regime_apuracao_simples",
+        "ativo",
+    )
+
     class Meta:
         model = Empresa
         fields = [
             "id",
             "razao_social",
+            "nome_fantasia",
             "nome_exibicao",
             "cnpj",
             "cnpj_formatado",
+            "data_abertura",
+            "porte",
+            "codigo_natureza_juridica",
+            "natureza_juridica_formatada",
+            "natureza_juridica_descricao",
+            "cnae_principal",
+            "cnae_principal_formatado",
+            "cnae_principal_descricao",
+            "cnaes_secundarios",
+            "cep",
+            "logradouro",
+            "numero",
+            "complemento",
+            "bairro",
+            "codigo_municipio",
+            "municipio_nome",
+            "inscricao_municipal",
+            "email",
+            "telefone",
+            "optante_simples",
+            "forma_apuracao",
+            "regime_apuracao_simples",
             "schema_name",
             "ativo",
             "servicos_oficiais",
@@ -61,8 +115,41 @@ class EmpresaSerializer(serializers.ModelSerializer):
             "atualizado_em",
         ]
         read_only_fields = ["schema_name", "criado_em", "atualizado_em"]
-        # Aceita o CNPJ com pontuação (18 caracteres); a normalização é feita em validate_cnpj.
-        extra_kwargs = {"cnpj": {"validators": [], "max_length": 18}}
+        extra_kwargs = {
+            "cnpj": {"validators": [], "max_length": 18},
+            "data_abertura": {"required": False, "allow_null": True},
+            "codigo_natureza_juridica": {"max_length": 6, "required": False, "allow_blank": True},
+            "cnae_principal": {"max_length": 10, "required": False, "allow_blank": True},
+            "cep": {"max_length": 10, "required": False, "allow_blank": True},
+            "codigo_municipio": {"max_length": 9, "required": False, "allow_blank": True},
+            "telefone": {"max_length": 30, "required": False, "allow_blank": True},
+            "regime_apuracao_simples": {"required": False, "allow_null": True},
+        }
+
+    def get_natureza_juridica_formatada(self, empresa):
+        """Código da natureza jurídica no formato 000-0."""
+        return naturezas_juridicas.formatar_codigo(empresa.codigo_natureza_juridica)
+
+    def get_natureza_juridica_descricao(self, empresa):
+        """Descrição oficial da natureza jurídica cadastrada."""
+        registro = naturezas_juridicas.obter(empresa.codigo_natureza_juridica)
+        return registro["descricao"] if registro else ""
+
+    def get_cnae_principal_formatado(self, empresa):
+        """Código do CNAE principal no formato 0000-0/00."""
+        return cnaes.formatar_cnae(empresa.cnae_principal)
+
+    def get_cnae_principal_descricao(self, empresa):
+        """Descrição oficial do CNAE principal cadastrado."""
+        registro = cnaes.obter(empresa.cnae_principal)
+        return registro["descricao"] if registro else ""
+
+    def get_municipio_nome(self, empresa):
+        """Nome e UF do município da empresa."""
+        if not empresa.codigo_municipio:
+            return ""
+        municipio = Municipio.objects.filter(codigo=empresa.codigo_municipio).first()
+        return f"{municipio.nome}/{municipio.uf}" if municipio else ""
 
     def validate_cnpj(self, valor):
         """Normaliza, valida os dígitos e impede duplicidade e troca de CNPJ."""
@@ -78,6 +165,39 @@ class EmpresaSerializer(serializers.ModelSerializer):
         if Empresa.objects.filter(cnpj=cnpj).exists():
             raise serializers.ValidationError("Já existe uma empresa com este CNPJ.")
         return cnpj
+
+    def validate(self, atributos):
+        """Aplica alias `nome_exibicao` e valida todas as regras via `Empresa.clean()`."""
+        if "nome_exibicao" in atributos:
+            legado = atributos.pop("nome_exibicao")
+            if "nome_fantasia" not in atributos:
+                atributos["nome_fantasia"] = legado
+
+        base = (
+            {campo: getattr(self.instance, campo) for campo in self.CAMPOS_VALIDACAO}
+            if self.instance is not None
+            else {}
+        )
+        base.update({k: v for k, v in atributos.items() if k in self.CAMPOS_VALIDACAO})
+        candidato = Empresa(**base)
+        if self.instance is not None:
+            candidato.pk = self.instance.pk
+        try:
+            candidato.clean()
+        except ErroDjango as erro:
+            raise serializers.ValidationError(erro.message_dict) from None
+
+        for campo in (
+            "codigo_natureza_juridica",
+            "cnae_principal",
+            "cnaes_secundarios",
+            "cep",
+            "telefone",
+            "codigo_municipio",
+        ):
+            if campo in atributos:
+                atributos[campo] = getattr(candidato, campo)
+        return atributos
 
 
 class UsuarioSerializer(serializers.ModelSerializer):

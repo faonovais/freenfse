@@ -170,3 +170,24 @@ def test_api_previa_danfse_nao_vaza_entre_empresas(api_de, empresa_a, empresa_b)
     assert outro_emissor.get(f"{NOTAS}{rascunho.pk}/danfse-rascunho/").status_code == 404
     # Garante que nenhuma empresa fictícia ficou em produção
     assert empresa_a.cnpj != cnpj_de_teste("999999990001")
+
+
+def test_danfse_rascunho_exibe_endereco_telefone_e_im_da_empresa(empresa_a):
+    _configurar_sem_certificado(empresa_a)
+    empresa_a.inscricao_municipal = "987654"
+    empresa_a.telefone = "7736110000"
+    empresa_a.cep = "47800100"
+    empresa_a.logradouro = "Av. Brasil"
+    empresa_a.numero = "500"
+    empresa_a.complemento = "Sala 10"
+    empresa_a.bairro = "Centro"
+    empresa_a.save()
+
+    with schema_context(empresa_a.schema_name):
+        rascunho = criar_rascunho_de_teste(valor="1500.00")
+        pdf = emissao.gerar_danfse_rascunho(empresa_a, nfse=rascunho, comprimir=False)
+
+    assert b"987654" in pdf
+    assert b"7736110000" in pdf
+    assert b"Av. Brasil, 500, Sala 10, Centro" in pdf
+    assert b"47800-100" in pdf

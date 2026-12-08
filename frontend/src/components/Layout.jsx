@@ -99,12 +99,12 @@ export default function Layout() {
   }
 
   const opcoesEmpresa = empresas.map((empresa) => {
-    const nomeExibicao = empresa.nome_exibicao?.trim()
+    const nomeFantasia = (empresa.nome_fantasia ?? empresa.nome_exibicao)?.trim()
     return {
       valor: empresa.id,
-      rotulo: nomeExibicao || empresa.razao_social,
-      detalhe: nomeExibicao ? `${empresa.razao_social} · ${empresa.cnpj_formatado}` : empresa.cnpj_formatado,
-      busca: `${empresa.razao_social} ${empresa.nome_exibicao ?? ''} ${empresa.cnpj_formatado}`,
+      rotulo: nomeFantasia || empresa.razao_social,
+      detalhe: nomeFantasia ? `${empresa.razao_social} · ${empresa.cnpj_formatado}` : empresa.cnpj_formatado,
+      busca: `${empresa.razao_social} ${nomeFantasia ?? ''} ${empresa.cnpj_formatado}`,
     }
   })
 

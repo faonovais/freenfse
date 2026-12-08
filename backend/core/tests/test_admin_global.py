@@ -443,3 +443,79 @@ def test_master_lista_e_vincula_servicos_oficiais_na_empresa(cliente_de, master)
     assert atualizada.json()["servicos_oficiais"] == []
     log = LogAuditoria.objects.filter(acao=LogAuditoria.Acao.EMPRESA_ALTERADA).latest("id")
     assert log.detalhes["mudancas"]["servicos_oficiais"] == {"de": [oficial.id], "para": []}
+
+
+def test_master_cadastra_cartao_cnpj_completo_e_sincroniza_com_parametros_fiscais(
+    cliente_de, master, municipios_basicos
+):
+    from django_tenants.utils import schema_context
+
+    from fiscal.models import ParametrosFiscais
+
+    painel = cliente_de(master)
+    refs = painel.get(f"{EMPRESAS}referencias-cadastrais/")
+    assert refs.status_code == 200
+    assert len(refs.json()["naturezas_juridicas"]) == 92
+    assert len(refs.json()["cnaes"]) == 1332
+    muns = painel.get(f"{EMPRESAS}municipios/", {"busca": "Barreiras"})
+    assert muns.status_code == 200 and muns.json()[0]["codigo"] == "2903201"
+
+    resposta = painel.post(
+        EMPRESAS,
+        {
+            "razao_social": "Alfa Desenvolvimento Ltda",
+            "nome_fantasia": "Alfa Tech",
+            "cnpj": CNPJ_A,
+            "data_abertura": "2020-03-15",
+            "porte": "me",
+            "codigo_natureza_juridica": "206-2",
+            "cnae_principal": "6201-5/01",
+            "cnaes_secundarios": ["6202-3/00"],
+            "cep": "47800-000",
+            "logradouro": "Rua Central",
+            "numero": "100",
+            "complemento": "Sala 2",
+            "bairro": "Centro",
+            "codigo_municipio": "2903201",
+            "inscricao_municipal": "12345",
+            "email": "fiscal@alfatech.exemplo.test",
+            "telefone": "(77) 99999-1234",
+            "optante_simples": True,
+            "forma_apuracao": "simples_nacional",
+            "regime_apuracao_simples": 1,
+        },
+        format="json",
+    )
+    assert resposta.status_code == 201, resposta.json()
+    corpo = resposta.json()
+    assert corpo["nome_fantasia"] == "Alfa Tech"
+    assert corpo["nome_exibicao"] == "Alfa Tech"
+    assert corpo["natureza_juridica_formatada"] == "206-2"
+    assert corpo["cnae_principal"] == "6201501"
+    assert corpo["cnaes_secundarios"] == ["6202300"]
+    assert corpo["municipio_nome"] == "Barreiras/BA"
+
+    empresa = Empresa.objects.get(pk=corpo["id"])
+    with schema_context(empresa.schema_name):
+        parametros = ParametrosFiscais.obter()
+        assert parametros.codigo_municipio_emissor == "2903201"
+        assert parametros.regime_tributario == "simples_nacional"
+        assert parametros.regime_apuracao_simples == 1
+
+    # Alterar nos parâmetros fiscais reflete de volta no cadastro global da Empresa.
+    troca = painel.patch(
+        "/api/fiscal/parametros/",
+        {
+            "codigo_municipio_emissor": "3550308",
+            "regime_tributario": "lucro_presumido",
+            "regime_apuracao_simples": None,
+        },
+        format="json",
+        headers=cab(empresa),
+    )
+    assert troca.status_code == 200, troca.json()
+    empresa.refresh_from_db()
+    assert empresa.codigo_municipio == "3550308"
+    assert empresa.optante_simples is False
+    assert empresa.forma_apuracao == "lucro_presumido"
+    assert empresa.regime_apuracao_simples is None

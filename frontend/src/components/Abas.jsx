@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
  * Navegação em abas acessível (WAI-ARIA Tabs: setas, Home/End, roving tabindex).
  * Mantém no DOM o painel das abas já visitadas via `hidden` para não perder estado.
  */
-export default function Abas({ abas, abaInicial, ariaLabel = 'Seções da página' }) {
+export default function Abas({ abas, abaInicial, abaAtiva: abaControlada, aoMudarAba, ariaLabel = 'Seções da página' }) {
   const botoesRef = useRef({})
   const idsValidos = abas.map((aba) => aba.id)
   const padrao = idsValidos.includes(abaInicial) ? abaInicial : idsValidos[0]
@@ -13,10 +13,12 @@ export default function Abas({ abas, abaInicial, ariaLabel = 'Seções da págin
 
   if (abas.length === 0) return null
 
-  const abaAtiva = idsValidos.includes(selecionada) ? selecionada : padrao
+  const candidato = abaControlada ?? selecionada
+  const abaAtiva = idsValidos.includes(candidato) ? candidato : padrao
 
   function ativarAba(id, focar = false) {
     setSelecionada(id)
+    aoMudarAba?.(id)
     setVisitadas((atuais) => (atuais.includes(id) ? atuais : [...atuais, id]))
     if (focar) {
       botoesRef.current[id]?.focus()

@@ -1,0 +1,562 @@
+{
+ "origem": {
+  "fonte": "CONCLA / IBGE — Tabela de Natureza Jurídica 2021 (adotada pela RFB no cadastro CNPJ)",
+  "url": "https://concla.ibge.gov.br/estrutura/natjur-estrutura/natureza-juridica-2021",
+  "obtido_em": "2026-12-08",
+  "total": 92
+ },
+ "naturezas": [
+  {
+   "codigo": "1015",
+   "codigo_formatado": "101-5",
+   "descricao": "Órgão Público do Poder Executivo Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1023",
+   "codigo_formatado": "102-3",
+   "descricao": "Órgão Público do Poder Executivo Estadual ou do Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1031",
+   "codigo_formatado": "103-1",
+   "descricao": "Órgão Público do Poder Executivo Municipal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1040",
+   "codigo_formatado": "104-0",
+   "descricao": "Órgão Público do Poder Legislativo Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1058",
+   "codigo_formatado": "105-8",
+   "descricao": "Órgão Público do Poder Legislativo Estadual ou do Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1066",
+   "codigo_formatado": "106-6",
+   "descricao": "Órgão Público do Poder Legislativo Municipal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1074",
+   "codigo_formatado": "107-4",
+   "descricao": "Órgão Público do Poder Judiciário Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1082",
+   "codigo_formatado": "108-2",
+   "descricao": "Órgão Público do Poder Judiciário Estadual",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1104",
+   "codigo_formatado": "110-4",
+   "descricao": "Autarquia Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1112",
+   "codigo_formatado": "111-2",
+   "descricao": "Autarquia Estadual ou do Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1120",
+   "codigo_formatado": "112-0",
+   "descricao": "Autarquia Municipal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1139",
+   "codigo_formatado": "113-9",
+   "descricao": "Fundação Pública de Direito Público Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1147",
+   "codigo_formatado": "114-7",
+   "descricao": "Fundação Pública de Direito Público Estadual ou do Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1155",
+   "codigo_formatado": "115-5",
+   "descricao": "Fundação Pública de Direito Público Municipal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1163",
+   "codigo_formatado": "116-3",
+   "descricao": "Órgão Público Autônomo Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1171",
+   "codigo_formatado": "117-1",
+   "descricao": "Órgão Público Autônomo Estadual ou do Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1180",
+   "codigo_formatado": "118-0",
+   "descricao": "Órgão Público Autônomo Municipal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1198",
+   "codigo_formatado": "119-8",
+   "descricao": "Comissão Polinacional",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1210",
+   "codigo_formatado": "121-0",
+   "descricao": "Consórcio Público de Direito Público (Associação Pública)",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1228",
+   "codigo_formatado": "122-8",
+   "descricao": "Consórcio Público de Direito Privado",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1236",
+   "codigo_formatado": "123-6",
+   "descricao": "Estado ou Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1244",
+   "codigo_formatado": "124-4",
+   "descricao": "Município",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1252",
+   "codigo_formatado": "125-2",
+   "descricao": "Fundação Pública de Direito Privado Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1260",
+   "codigo_formatado": "126-0",
+   "descricao": "Fundação Pública de Direito Privado Estadual ou do Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1279",
+   "codigo_formatado": "127-9",
+   "descricao": "Fundação Pública de Direito Privado Municipal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1287",
+   "codigo_formatado": "128-7",
+   "descricao": "Fundo Público da Administração Indireta Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1295",
+   "codigo_formatado": "129-5",
+   "descricao": "Fundo Público da Administração Indireta Estadual ou do Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1309",
+   "codigo_formatado": "130-9",
+   "descricao": "Fundo Público da Administração Indireta Municipal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1317",
+   "codigo_formatado": "131-7",
+   "descricao": "Fundo Público da Administração Direta Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1325",
+   "codigo_formatado": "132-5",
+   "descricao": "Fundo Público da Administração Direta Estadual ou do Distrito Federal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1333",
+   "codigo_formatado": "133-3",
+   "descricao": "Fundo Público da Administração Direta Municipal",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "1341",
+   "codigo_formatado": "134-1",
+   "descricao": "União",
+   "grupo": "Administração Pública"
+  },
+  {
+   "codigo": "2011",
+   "codigo_formatado": "201-1",
+   "descricao": "Empresa Pública",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2038",
+   "codigo_formatado": "203-8",
+   "descricao": "Sociedade de Economia Mista",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2046",
+   "codigo_formatado": "204-6",
+   "descricao": "Sociedade Anônima Aberta",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2054",
+   "codigo_formatado": "205-4",
+   "descricao": "Sociedade Anônima Fechada",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2062",
+   "codigo_formatado": "206-2",
+   "descricao": "Sociedade Empresária Limitada",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2070",
+   "codigo_formatado": "207-0",
+   "descricao": "Sociedade Empresária em Nome Coletivo",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2089",
+   "codigo_formatado": "208-9",
+   "descricao": "Sociedade Empresária em Comandita Simples",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2097",
+   "codigo_formatado": "209-7",
+   "descricao": "Sociedade Empresária em Comandita por Ações",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2127",
+   "codigo_formatado": "212-7",
+   "descricao": "Sociedade em Conta de Participação",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2135",
+   "codigo_formatado": "213-5",
+   "descricao": "Empresário (Individual)",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2143",
+   "codigo_formatado": "214-3",
+   "descricao": "Cooperativa",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2151",
+   "codigo_formatado": "215-1",
+   "descricao": "Consórcio de Sociedades",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2160",
+   "codigo_formatado": "216-0",
+   "descricao": "Grupo de Sociedades",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2178",
+   "codigo_formatado": "217-8",
+   "descricao": "Estabelecimento, no Brasil, de Sociedade Estrangeira",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2194",
+   "codigo_formatado": "219-4",
+   "descricao": "Estabelecimento, no Brasil, de Empresa Binacional Argentino-Brasileira",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2216",
+   "codigo_formatado": "221-6",
+   "descricao": "Empresa Domiciliada no Exterior",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2224",
+   "codigo_formatado": "222-4",
+   "descricao": "Clube/Fundo de Investimento",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2232",
+   "codigo_formatado": "223-2",
+   "descricao": "Sociedade Simples Pura",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2240",
+   "codigo_formatado": "224-0",
+   "descricao": "Sociedade Simples Limitada",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2259",
+   "codigo_formatado": "225-9",
+   "descricao": "Sociedade Simples em Nome Coletivo",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2267",
+   "codigo_formatado": "226-7",
+   "descricao": "Sociedade Simples em Comandita Simples",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2275",
+   "codigo_formatado": "227-5",
+   "descricao": "Empresa Binacional",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2283",
+   "codigo_formatado": "228-3",
+   "descricao": "Consórcio de Empregadores",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2291",
+   "codigo_formatado": "229-1",
+   "descricao": "Consórcio Simples",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2305",
+   "codigo_formatado": "230-5",
+   "descricao": "Empresa Individual de Responsabilidade Limitada (de Natureza Empresária)",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2313",
+   "codigo_formatado": "231-3",
+   "descricao": "Empresa Individual de Responsabilidade Limitada (de Natureza Simples)",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2321",
+   "codigo_formatado": "232-1",
+   "descricao": "Sociedade Unipessoal de Advogados",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2330",
+   "codigo_formatado": "233-0",
+   "descricao": "Cooperativas de Consumo",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2348",
+   "codigo_formatado": "234-8",
+   "descricao": "Empresa Simples de Inovação - Inova Simples",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "2356",
+   "codigo_formatado": "235-6",
+   "descricao": "Investidor Não Residente",
+   "grupo": "Entidades Empresariais"
+  },
+  {
+   "codigo": "3034",
+   "codigo_formatado": "303-4",
+   "descricao": "Serviço Notarial e Registral (Cartório)",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3069",
+   "codigo_formatado": "306-9",
+   "descricao": "Fundação Privada",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3077",
+   "codigo_formatado": "307-7",
+   "descricao": "Serviço Social Autônomo",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3085",
+   "codigo_formatado": "308-5",
+   "descricao": "Condomínio Edilício",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3107",
+   "codigo_formatado": "310-7",
+   "descricao": "Comissão de Conciliação Prévia",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3115",
+   "codigo_formatado": "311-5",
+   "descricao": "Entidade de Mediação e Arbitragem",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3131",
+   "codigo_formatado": "313-1",
+   "descricao": "Entidade Sindical",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3204",
+   "codigo_formatado": "320-4",
+   "descricao": "Estabelecimento, no Brasil, de Fundação ou Associação Estrangeiras",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3212",
+   "codigo_formatado": "321-2",
+   "descricao": "Fundação ou Associação Domiciliadas no Exterior",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3220",
+   "codigo_formatado": "322-0",
+   "descricao": "Organização Religiosa",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3239",
+   "codigo_formatado": "323-9",
+   "descricao": "Comunidade Indígena",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3247",
+   "codigo_formatado": "324-7",
+   "descricao": "Fundo Privado",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3255",
+   "codigo_formatado": "325-5",
+   "descricao": "Órgão de Direção Nacional de Partido Político",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3263",
+   "codigo_formatado": "326-3",
+   "descricao": "Órgão de Direção Regional de Partido Político",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3271",
+   "codigo_formatado": "327-1",
+   "descricao": "Órgão de Direção Local de Partido Político",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3280",
+   "codigo_formatado": "328-0",
+   "descricao": "Comitê Financeiro de Partido Político",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3298",
+   "codigo_formatado": "329-8",
+   "descricao": "Frente Plebiscitária ou Referendária",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3301",
+   "codigo_formatado": "330-1",
+   "descricao": "Organização Social (OS)",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3310",
+   "codigo_formatado": "331-0",
+   "descricao": "Demais Condomínios",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3328",
+   "codigo_formatado": "332-8",
+   "descricao": "Plano de Benefícios de Previdência Complementar Fechada",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "3999",
+   "codigo_formatado": "399-9",
+   "descricao": "Associação Privada",
+   "grupo": "Entidades sem Fins Lucrativos"
+  },
+  {
+   "codigo": "4014",
+   "codigo_formatado": "401-4",
+   "descricao": "Empresa Individual Imobiliária",
+   "grupo": "Pessoas Físicas"
+  },
+  {
+   "codigo": "4022",
+   "codigo_formatado": "402-2",
+   "descricao": "Segurado Especial",
+   "grupo": "Pessoas Físicas"
+  },
+  {
+   "codigo": "4081",
+   "codigo_formatado": "408-1",
+   "descricao": "Contribuinte individual",
+   "grupo": "Pessoas Físicas"
+  },
+  {
+   "codigo": "4090",
+   "codigo_formatado": "409-0",
+   "descricao": "Candidato a Cargo Político Eletivo",
+   "grupo": "Pessoas Físicas"
+  },
+  {
+   "codigo": "4111",
+   "codigo_formatado": "411-1",
+   "descricao": "Leiloeiro",
+   "grupo": "Pessoas Físicas"
+  },
+  {
+   "codigo": "4120",
+   "codigo_formatado": "412-0",
+   "descricao": "Produtor Rural (Pessoa Física)",
+   "grupo": "Pessoas Físicas"
+  },
+  {
+   "codigo": "5010",
+   "codigo_formatado": "501-0",
+   "descricao": "Organização Internacional",
+   "grupo": "Organizações Internacionais e Outras Instituições Extraterritoriais"
+  },
+  {
+   "codigo": "5029",
+   "codigo_formatado": "502-9",
+   "descricao": "Representação Diplomática Estrangeira",
+   "grupo": "Organizações Internacionais e Outras Instituições Extraterritoriais"
+  },
+  {
+   "codigo": "5037",
+   "codigo_formatado": "503-7",
+   "descricao": "Outras Instituições Extraterritoriais",
+   "grupo": "Organizações Internacionais e Outras Instituições Extraterritoriais"
+  }
+ ]
+}

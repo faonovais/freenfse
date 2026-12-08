@@ -12,6 +12,11 @@ const recurso = (nome) => ({
 export const empresas = {
   ...recurso('empresas'),
   servicosOficiais: () => http(`${BASE}/empresas/servicos-oficiais/`, { semEmpresa: true }),
+  referenciasCadastrais: () => http(`${BASE}/empresas/referencias-cadastrais/`, { semEmpresa: true }),
+  municipios: {
+    buscar: (busca) => http(`${BASE}/empresas/municipios/${consulta({ busca })}`, { semEmpresa: true }),
+    obterPorCodigo: (codigo) => http(`${BASE}/empresas/municipios/${consulta({ codigo })}`, { semEmpresa: true }),
+  },
 }
 export const usuarios = recurso('usuarios')
 export const vinculos = recurso('vinculos')
