@@ -144,6 +144,7 @@ export default function Layout() {
               <div className="w-full max-w-full shrink-0 sm:w-64 2xl:w-72">
                 <SelectBusca
                   rotulo="Empresa ativa"
+                  ocultarRotulo
                   opcoes={opcoesEmpresa}
                   valor={empresaAtiva?.id ?? null}
                   aoMudar={aoTrocarEmpresa}

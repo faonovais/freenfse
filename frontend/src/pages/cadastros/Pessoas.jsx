@@ -349,6 +349,7 @@ function CopiarDeOutraEmpresa({ origens, aoConcluir, aoFechar }) {
         Copiar de
         <SelectBusca
           rotulo="Empresa de origem"
+          ocultarRotulo
           placeholder="Escolha a empresa"
           opcoes={origens.map((empresa) => ({
             valor: empresa.id,

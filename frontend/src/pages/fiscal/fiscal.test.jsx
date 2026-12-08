@@ -598,16 +598,48 @@ describe('Serviços oficiais', () => {
   }
   const CATALOGO = {
     cnaes: [{ codigo: '6201501', codigo_formatado: '6201-5/01', descricao: 'Desenvolvimento de programas de computador sob encomenda' }],
-    itens_lc116: [{ codigo: '010101', codigo_formatado: '01.01.01', regra_incidencia: 'EP', descricao: 'estabelecimento do prestador' }],
-    nbs_opcoes: [{ nbs: '115021000', indicadores: ['100301'] }],
+    itens_lc116: [
+      { codigo: '010101', codigo_formatado: '01.01.01', regra_incidencia: 'EP', descricao: 'estabelecimento do prestador', nbs_disponiveis: 1 },
+      { codigo: '010701', codigo_formatado: '01.07.01', regra_incidencia: 'EP', descricao: 'estabelecimento do prestador', nbs_disponiveis: 1 },
+    ],
+    nbs_opcoes: [{ nbs: '115021000', nbs_formatado: '1.1502.10.00', indicadores: ['100301'] }],
     indicadores: [{ codigo: '100301', local_fornecimento: 'Domicílio principal do adquirente', classes_possiveis: ['000001'] }],
-    classificacoes: [{ codigo: '000001', cst: '000', descricao: 'Tributação integral', exige_grupo_ibs_cbs: true, sugerida_no_anexo_viii: true }],
+    csts: [
+      { codigo: '000', sugerido_no_anexo_viii: true },
+      { codigo: '200', sugerido_no_anexo_viii: false },
+    ],
+    classificacoes: [
+      { codigo: '000001', cst: '000', descricao: 'Tributação integral', exige_grupo_ibs_cbs: true, sugerida_no_anexo_viii: true },
+      { codigo: '200028', cst: '200', descricao: 'Serviços de educação', exige_grupo_ibs_cbs: true, sugerida_no_anexo_viii: false },
+    ],
   }
 
-  it('lista serviços oficiais na aba de configurações fiscais e cadastra consultando catálogo', async () => {
+  function escolherSelect(rotulo, textoOpcao) {
+    fireEvent.click(screen.getByRole('combobox', { name: rotulo }))
+    fireEvent.mouseDown(within(screen.getByRole('listbox', { name: rotulo })).getByRole('option', { name: textoOpcao }))
+  }
+
+  it('lista serviços oficiais e cadastra com seletores filtrados mutuamente e autopreenchimento', async () => {
     const { chamadas } = abrir('/configuracoes/fiscal', {
       [`GET ${OFICIAIS}`]: { status: 200, dados: [ITEM] },
-      [`GET ${OFICIAIS}catalogo/`]: { status: 200, dados: CATALOGO },
+      [`GET ${OFICIAIS}catalogo/`]: (chamada) => {
+        const params = new URLSearchParams(chamada.url.split('?')[1] ?? '')
+        const cod = params.get('codigo_nacional') ?? ''
+        const nbs = params.get('nbs') ?? ''
+        const cclass = params.get('c_class_trib') ?? ''
+        const cst = params.get('cst_ibs_cbs') ?? ''
+        return {
+          status: 200,
+          dados: {
+            ...CATALOGO,
+            itens_lc116: cod === '010101' || nbs === '115021000' ? [CATALOGO.itens_lc116[0]] : CATALOGO.itens_lc116,
+            nbs_opcoes: cod ? CATALOGO.nbs_opcoes : [],
+            indicadores: cod ? CATALOGO.indicadores : [{ codigo: '100301', local_fornecimento: 'Domicílio principal do adquirente', classes_possiveis: [] }, { codigo: '050101', local_fornecimento: 'Outro', classes_possiveis: [] }],
+            csts: cclass ? CATALOGO.csts.filter((c) => c.codigo === cclass.slice(0, 3)) : CATALOGO.csts,
+            classificacoes: cst ? CATALOGO.classificacoes.filter((c) => c.cst === cst) : CATALOGO.classificacoes,
+          },
+        }
+      },
       [`POST ${OFICIAIS}`]: { status: 201, dados: ITEM },
     })
 
@@ -618,17 +650,23 @@ describe('Serviços oficiais', () => {
     expect(within(tabela).getByText('Domicílio principal do adquirente')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Novo serviço oficial' }))
-    fireEvent.change(screen.getByLabelText('CNAE'), { target: { value: '6201501' } })
-    expect(screen.getByLabelText('CNAE')).toHaveValue('6201-5/01')
-    fireEvent.change(screen.getByLabelText('Código de tributação nacional (LC 116)'), { target: { value: '010101' } })
-    expect(screen.getByLabelText('Código de tributação nacional (LC 116)')).toHaveValue('01.01.01')
-    fireEvent.click(screen.getByRole('button', { name: 'Consultar catálogo oficial' }))
+    await waitFor(() => expect(chamadas.some((c) => c.caminho === `${OFICIAIS}catalogo/`)).toBe(true))
+    expect(screen.queryByRole('button', { name: 'Consultar catálogo oficial' })).not.toBeInTheDocument()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Usar NBS 115021000' }))
-    expect(screen.getByLabelText('NBS')).toHaveValue('1.1502.10.00')
-    fireEvent.click(screen.getByRole('button', { name: 'Usar cIndOp 100301' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Usar 000001' }))
-    expect(screen.getByLabelText('CST do IBS/CBS')).toHaveValue('000')
+    escolherSelect('CNAE', /6201-5\/01/)
+    escolherSelect('Código de tributação nacional (LC 116)', /01\.01\.01/)
+
+    // Com única NBS e único cIndOp retornados para 01.01.01, autopreenche ambos.
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'NBS' })).toHaveTextContent('1.1502.10.00')
+      expect(screen.getByRole('combobox', { name: 'Indicador da operação (cIndOp)' })).toHaveTextContent('100301')
+    })
+
+    // Escolher cClassTrib 000001 autopreenche CST 000.
+    escolherSelect('Classificação tributária (cClassTrib)', /000001/)
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'CST do IBS/CBS' })).toHaveTextContent('000')
+    })
 
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar serviço oficial' }))
     await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST' && c.caminho === OFICIAIS)).toBe(true))

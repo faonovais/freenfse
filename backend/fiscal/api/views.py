@@ -362,11 +362,14 @@ class ServicoOficialViewSet(
 
     @action(detail=False, methods=["get"])
     def catalogo(self, request):
-        """Consulta itens LC 116, NBS, indicadores e classificações IBS/CBS oficiais."""
+        """Consulta CNAEs, LC 116, NBS, cIndOp, CST e cClassTrib com filtragem mútua."""
         return Response(
             servico_servicos_oficiais.consultar_catalogo_oficial(
                 codigo_nacional=request.query_params.get("codigo_nacional", ""),
                 nbs=request.query_params.get("nbs", ""),
+                codigo_indicador_operacao=request.query_params.get("codigo_indicador_operacao", ""),
+                cst_ibs_cbs=request.query_params.get("cst_ibs_cbs", ""),
                 c_class_trib=request.query_params.get("c_class_trib", ""),
+                empresa=getattr(request, "empresa", None),
             )
         )

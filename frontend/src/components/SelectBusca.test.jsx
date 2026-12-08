@@ -125,4 +125,36 @@ describe('SelectBusca', () => {
 
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
+
+  it('mostra rótulo visível por padrão com asterisco quando obrigatório e oculta quando solicitado', () => {
+    montar({ obrigatorio: true, erro: 'Escolha uma empresa.' })
+    const combobox = screen.getByRole('combobox', { name: 'Empresa' })
+    expect(combobox).toHaveAttribute('aria-required', 'true')
+    expect(combobox).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Escolha uma empresa.')).toBeInTheDocument()
+    expect(screen.getByText('*', { selector: 'span' })).toBeInTheDocument()
+
+    cleanup()
+    montar({ ocultarRotulo: true })
+    expect(screen.queryByText('Empresa')).not.toBeInTheDocument()
+  })
+
+  it('limpa a seleção ao clicar no botão de limpar quando limpavel está ativo', () => {
+    const aoMudar = montar({ valor: 2, limpavel: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar Empresa' }))
+
+    expect(aoMudar).toHaveBeenCalledWith('')
+  })
+
+  it('respeita maxVisiveis e exibe aviso para refinar busca', () => {
+    montar({ maxVisiveis: 2 })
+    abrir()
+
+    expect(opcoesVisiveis()).toHaveLength(2)
+    expect(screen.getByText(/Mostrando 2 de 3 resultados/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Comercial' } })
+    expect(opcoesVisiveis()).toHaveLength(1)
+  })
 })

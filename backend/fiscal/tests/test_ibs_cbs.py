@@ -690,7 +690,11 @@ def test_servico_oficial_crud_e_catalogo(api_de, api_do_master, empresa_a, empre
     assert any(i["codigo"] == "010101" for i in dados_catalogo["itens_lc116"])
     assert any(n["nbs"] == "115021000" for n in dados_catalogo["nbs_opcoes"])
     assert any(ind["codigo"] == DO_SERVICO for ind in dados_catalogo["indicadores"])
-    assert any(c["codigo"] == EXIGE for c in dados_catalogo["classificacoes"])
+    assert any(c["codigo"] == "000" and c["sugerido_no_anexo_viii"] for c in dados_catalogo["csts"])
+    assert any(
+        c["codigo"] == EXIGE and c["sugerida_no_anexo_viii"]
+        for c in dados_catalogo["classificacoes"]
+    )
 
     corpo = {
         "codigo_cnae": "6201-5/01",
@@ -720,6 +724,33 @@ def test_servico_oficial_crud_e_catalogo(api_de, api_do_master, empresa_a, empre
     outro_cnae = editor_a.post(rota, {**corpo, "codigo_cnae": "6202-3/00"})
     assert outro_cnae.status_code == 201, outro_cnae.json()
     assert outro_cnae.json()["id"] != criado_a.json()["id"]
+
+
+def test_catalogo_servico_oficial_filtra_combinacoes_mutuamente(api_de, empresa_a):
+    rota = "/api/fiscal/servicos-oficiais/catalogo/"
+    api = api_de(empresa_a, Perfil.CONSULTA)
+
+    # Sem filtros, traz todas as opções válidas (não truncadas) para os seletores.
+    completo = api.get(rota).json()
+    assert len(completo["itens_lc116"]) > 300
+    assert len(completo["nbs_opcoes"]) > 500
+    assert len(completo["indicadores"]) >= 20
+    assert len(completo["csts"]) == 12
+    assert len(completo["classificacoes"]) >= 70
+
+    # Escolhendo cIndOp 020101 restringe LC 116 e NBS (inclusive respeitando E0902 no 99.03).
+    por_indop = api.get(f"{rota}?codigo_indicador_operacao=020101").json()
+    codigos_lc116 = {i["codigo"] for i in por_indop["itens_lc116"]}
+    assert "990301" in codigos_lc116
+    assert "010101" not in codigos_lc116
+    assert 0 < len(por_indop["nbs_opcoes"]) < len(completo["nbs_opcoes"])
+
+    # Escolhendo cClassTrib restringe o CST possível; escolhendo CST restringe as classificações.
+    por_class = api.get(f"{rota}?c_class_trib=221001").json()
+    assert [c["codigo"] for c in por_class["csts"]] == ["221"]
+
+    por_cst = api.get(f"{rota}?cst_ibs_cbs=221").json()
+    assert [c["codigo"] for c in por_cst["classificacoes"]] == ["221001"]
 
 
 @pytest.mark.parametrize("indicador", ["12345", "1234567"])

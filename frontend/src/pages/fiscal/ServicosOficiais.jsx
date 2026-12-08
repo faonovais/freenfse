@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { servicosOficiais } from '../../api/fiscal.js'
 import Aviso from '../../components/Aviso.jsx'
 import CabecalhoColuna from '../../components/CabecalhoColuna.jsx'
 import Campo from '../../components/Campo.jsx'
+import SelectBusca from '../../components/SelectBusca.jsx'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
 import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
@@ -15,9 +16,9 @@ const SEM_FILTRO = {}
 
 function formularioDe(item) {
   return {
-    codigo_cnae: mascararCnae(item?.codigo_cnae ?? ''),
-    codigo_tributacao_nacional: mascararCodigoNacional(item?.codigo_tributacao_nacional ?? ''),
-    nbs: mascararNbs(item?.nbs ?? ''),
+    codigo_cnae: apenasDigitos(item?.codigo_cnae ?? '', 7),
+    codigo_tributacao_nacional: apenasDigitos(item?.codigo_tributacao_nacional ?? '', 6),
+    nbs: apenasDigitos(item?.nbs ?? '', 9),
     cst_ibs_cbs: apenasDigitos(item?.cst_ibs_cbs ?? '', 3),
     c_class_trib: apenasDigitos(item?.c_class_trib ?? '', 6),
     codigo_indicador_operacao: apenasDigitos(item?.codigo_indicador_operacao ?? '', 6),
@@ -37,6 +38,11 @@ function corpoDe(f) {
   }
 }
 
+function garantirOpcaoAtual(lista, valor, rotuloPadrao, detalhePadrao = '') {
+  if (!valor || lista.some((opcao) => opcao.valor === valor)) return lista
+  return [{ valor, rotulo: rotuloPadrao, ...(detalhePadrao ? { detalhe: detalhePadrao } : {}), busca: valor }, ...lista]
+}
+
 function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
   const novo = !item
   const inicial = useMemo(() => formularioDe(item), [item])
@@ -46,31 +52,196 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
   const [salvando, setSalvando] = useState(false)
   const [salvo, setSalvo] = useState(false)
   const [catalogo, setCatalogo] = useState(null)
-  const [consultandoCatalogo, setConsultandoCatalogo] = useState(false)
   const [erroCatalogo, setErroCatalogo] = useState('')
+  const permitirAutoRef = useRef(false)
+  const ultimoLimpoRef = useRef(null)
 
   useFormularioSujo(!salvo && JSON.stringify(f) !== JSON.stringify(inicial))
 
-  const mudarDigitos = (campo, limite) => (evento) =>
-    setF((atual) => ({ ...atual, [campo]: apenasDigitos(evento.target.value, limite) }))
-  const mudarMascarado = (campo, mascara) => (evento) =>
-    setF((atual) => ({ ...atual, [campo]: mascara(evento.target.value) }))
+  const filtrosCatalogo = useMemo(
+    () => ({
+      codigo_nacional: f.codigo_tributacao_nacional,
+      nbs: f.nbs,
+      codigo_indicador_operacao: f.codigo_indicador_operacao,
+      cst_ibs_cbs: f.cst_ibs_cbs,
+      c_class_trib: f.c_class_trib,
+    }),
+    [f.codigo_tributacao_nacional, f.nbs, f.codigo_indicador_operacao, f.cst_ibs_cbs, f.c_class_trib],
+  )
 
-  async function consultarCatalogo() {
-    setConsultandoCatalogo(true)
-    setErroCatalogo('')
-    const resposta = await servicosOficiais.catalogo({
-      codigo_nacional: apenasDigitos(f.codigo_tributacao_nacional, 6),
-      nbs: apenasDigitos(f.nbs, 9),
-      c_class_trib: apenasDigitos(f.c_class_trib, 6),
+  useEffect(() => {
+    let ativo = true
+    servicosOficiais.catalogo(filtrosCatalogo).then((resposta) => {
+      if (!ativo) return
+      if (!resposta.ok) {
+        setErroCatalogo(mensagemErro(resposta))
+        return
+      }
+      setErroCatalogo('')
+      const dados = resposta.dados
+      setCatalogo(dados)
+      if (!permitirAutoRef.current) return
+
+      const validosLc116 = (dados.itens_lc116 ?? []).map((opcao) => opcao.codigo)
+      const validosNbs = (dados.nbs_opcoes ?? []).map((opcao) => opcao.nbs)
+      const validosIndop = (dados.indicadores ?? []).map((opcao) => opcao.codigo)
+      const validosClass = (dados.classificacoes ?? []).map((opcao) => opcao.codigo)
+      const validosCst =
+        dados.csts?.length > 0
+          ? dados.csts.map((opcao) => opcao.codigo)
+          : [...new Set((dados.classificacoes ?? []).map((opcao) => opcao.cst).filter(Boolean))]
+
+      setF((atual) => {
+        const proximo = { ...atual }
+        if (proximo.codigo_tributacao_nacional && !validosLc116.includes(proximo.codigo_tributacao_nacional)) {
+          proximo.codigo_tributacao_nacional = ''
+        }
+        if (proximo.nbs && !validosNbs.includes(proximo.nbs)) {
+          proximo.nbs = ''
+        }
+        if (proximo.codigo_indicador_operacao && !validosIndop.includes(proximo.codigo_indicador_operacao)) {
+          proximo.codigo_indicador_operacao = ''
+        }
+        if (proximo.cst_ibs_cbs && !validosCst.includes(proximo.cst_ibs_cbs)) {
+          proximo.cst_ibs_cbs = ''
+        }
+        if (proximo.c_class_trib && !validosClass.includes(proximo.c_class_trib)) {
+          proximo.c_class_trib = ''
+        }
+
+        const temFiltroTrio = Boolean(
+          proximo.codigo_tributacao_nacional || proximo.nbs || proximo.codigo_indicador_operacao,
+        )
+        if (temFiltroTrio) {
+          if (
+            !proximo.codigo_tributacao_nacional &&
+            ultimoLimpoRef.current !== 'codigo_tributacao_nacional' &&
+            validosLc116.length === 1
+          ) {
+            proximo.codigo_tributacao_nacional = validosLc116[0]
+          }
+          if (!proximo.nbs && ultimoLimpoRef.current !== 'nbs' && validosNbs.length === 1) {
+            proximo.nbs = validosNbs[0]
+          }
+          if (
+            !proximo.codigo_indicador_operacao &&
+            ultimoLimpoRef.current !== 'codigo_indicador_operacao' &&
+            validosIndop.length === 1
+          ) {
+            proximo.codigo_indicador_operacao = validosIndop[0]
+          }
+        }
+
+        const temFiltroTrib = Boolean(proximo.cst_ibs_cbs || proximo.c_class_trib)
+        if (temFiltroTrib) {
+          if (!proximo.cst_ibs_cbs && ultimoLimpoRef.current !== 'cst_ibs_cbs' && validosCst.length === 1) {
+            proximo.cst_ibs_cbs = validosCst[0]
+          }
+          if (!proximo.c_class_trib && ultimoLimpoRef.current !== 'c_class_trib' && validosClass.length === 1) {
+            proximo.c_class_trib = validosClass[0]
+          }
+        }
+
+        const mudou = Object.keys(proximo).some((chave) => proximo[chave] !== atual[chave])
+        return mudou ? proximo : atual
+      })
     })
-    setConsultandoCatalogo(false)
-    if (!resposta.ok) {
-      setErroCatalogo(mensagemErro(resposta))
-      return
+    return () => {
+      ativo = false
     }
-    setCatalogo(resposta.dados)
+  }, [filtrosCatalogo])
+
+  function aoSelecionarCampo(campo, valor) {
+    permitirAutoRef.current = true
+    ultimoLimpoRef.current = valor ? null : campo
+    setF((atual) => ({ ...atual, [campo]: valor }))
   }
+
+  const opcoesCnae = useMemo(() => {
+    const lista = (catalogo?.cnaes ?? []).map((cnae) => ({
+      valor: cnae.codigo,
+      rotulo: `${cnae.codigo_formatado || mascararCnae(cnae.codigo)} — ${cnae.descricao}`,
+      detalhe: cnae.da_empresa ? 'CNAE cadastrado na empresa' : undefined,
+      busca: cnae.codigo,
+    }))
+    return garantirOpcaoAtual(
+      lista,
+      f.codigo_cnae,
+      item?.descricao_cnae
+        ? `${mascararCnae(f.codigo_cnae)} — ${item.descricao_cnae}`
+        : mascararCnae(f.codigo_cnae),
+    )
+  }, [catalogo, f.codigo_cnae, item])
+
+  const opcoesLc116 = useMemo(() => {
+    const lista = (catalogo?.itens_lc116 ?? []).map((opcao) => ({
+      valor: opcao.codigo,
+      rotulo: opcao.descricao ? `${opcao.codigo_formatado} — ${opcao.descricao}` : opcao.codigo_formatado,
+      detalhe: opcao.nbs_disponiveis ? `${opcao.nbs_disponiveis} NBS disponível(is)` : undefined,
+      busca: opcao.codigo,
+    }))
+    return garantirOpcaoAtual(
+      lista,
+      f.codigo_tributacao_nacional,
+      item?.descricao_item_lc116 || mascararCodigoNacional(f.codigo_tributacao_nacional),
+    )
+  }, [catalogo, f.codigo_tributacao_nacional, item])
+
+  const opcoesNbs = useMemo(() => {
+    const lista = (catalogo?.nbs_opcoes ?? []).map((opcao) => ({
+      valor: opcao.nbs,
+      rotulo: opcao.nbs_formatado || mascararNbs(opcao.nbs),
+      detalhe: opcao.indicadores?.length ? `cIndOp: ${opcao.indicadores.join(', ')}` : undefined,
+      busca: opcao.nbs,
+    }))
+    return garantirOpcaoAtual(lista, f.nbs, mascararNbs(f.nbs))
+  }, [catalogo, f.nbs])
+
+  const opcoesIndicadores = useMemo(() => {
+    const lista = (catalogo?.indicadores ?? []).map((ind) => ({
+      valor: ind.codigo,
+      rotulo: ind.local_fornecimento ? `${ind.codigo} — ${ind.local_fornecimento}` : ind.codigo,
+      detalhe: ind.classes_possiveis?.length ? `Anexo VIII cClassTrib: ${ind.classes_possiveis.join(', ')}` : undefined,
+      busca: ind.codigo,
+    }))
+    return garantirOpcaoAtual(
+      lista,
+      f.codigo_indicador_operacao,
+      item?.local_fornecimento
+        ? `${f.codigo_indicador_operacao} — ${item.local_fornecimento}`
+        : f.codigo_indicador_operacao,
+    )
+  }, [catalogo, f.codigo_indicador_operacao, item])
+
+  const opcoesCst = useMemo(() => {
+    const base =
+      catalogo?.csts?.length > 0
+        ? catalogo.csts
+        : [...new Set((catalogo?.classificacoes ?? []).map((c) => c.cst).filter(Boolean))].map((codigo) => ({
+            codigo,
+            sugerido_no_anexo_viii: false,
+          }))
+    const lista = base.map((cst) => ({
+      valor: cst.codigo,
+      rotulo: cst.codigo,
+      detalhe: cst.sugerido_no_anexo_viii ? 'Sugerido no Anexo VIII para a combinação' : undefined,
+    }))
+    return garantirOpcaoAtual(lista, f.cst_ibs_cbs, f.cst_ibs_cbs)
+  }, [catalogo, f.cst_ibs_cbs])
+
+  const opcoesClassificacao = useMemo(() => {
+    const lista = (catalogo?.classificacoes ?? []).map((itemClass) => ({
+      valor: itemClass.codigo,
+      rotulo: itemClass.descricao ? `${itemClass.codigo} — ${itemClass.descricao}` : itemClass.codigo,
+      detalhe: `CST ${itemClass.cst}${itemClass.sugerida_no_anexo_viii ? ' · Sugerida no Anexo VIII' : ''}`,
+      busca: itemClass.codigo,
+    }))
+    return garantirOpcaoAtual(
+      lista,
+      f.c_class_trib,
+      item?.descricao_class_trib ? `${f.c_class_trib} — ${item.descricao_class_trib}` : f.c_class_trib,
+    )
+  }, [catalogo, f.c_class_trib, item])
 
   async function salvar(evento) {
     evento.preventDefault()
@@ -100,164 +271,83 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
       <h3 className="text-base font-medium text-gray-900 dark:text-gray-100">
         {novo ? 'Novo serviço oficial' : 'Editar serviço oficial'}
       </h3>
+      <p className="text-xs text-gray-600 dark:text-gray-400">
+        Os seletores filtram automaticamente as combinações oficiais válidas entre LC 116, NBS, cIndOp, CST e
+        classificação tributária.
+      </p>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Campo
+        <SelectBusca
           rotulo="CNAE"
-          required
-          inputMode="numeric"
-          maxLength={9}
-          value={f.codigo_cnae}
-          onChange={mudarMascarado('codigo_cnae', mascararCnae)}
+          obrigatorio
+          limpavel
+          maxVisiveis={200}
+          opcoes={opcoesCnae}
+          valor={f.codigo_cnae}
+          aoMudar={(valor) => aoSelecionarCampo('codigo_cnae', valor)}
           erro={erros.codigo_cnae}
-          dica="7 dígitos da subclasse CNAE oficial, por exemplo 6201-5/01."
+          placeholder="Buscar por código ou descrição do CNAE"
+          dica="Subclasse CNAE 2.3 oficial (IBGE)."
         />
-        <Campo
+        <SelectBusca
           rotulo="Código de tributação nacional (LC 116)"
-          required
-          inputMode="numeric"
-          maxLength={8}
-          value={f.codigo_tributacao_nacional}
-          onChange={mudarMascarado('codigo_tributacao_nacional', mascararCodigoNacional)}
+          obrigatorio
+          limpavel
+          opcoes={opcoesLc116}
+          valor={f.codigo_tributacao_nacional}
+          aoMudar={(valor) => aoSelecionarCampo('codigo_tributacao_nacional', valor)}
           erro={erros.codigo_tributacao_nacional}
-          dica="6 dígitos, por exemplo 01.01.01."
+          placeholder="Selecione o item da LC 116"
+          dica="Filtra e é filtrado pelas opções compatíveis de NBS e cIndOp."
         />
-        <Campo
+        <SelectBusca
           rotulo="NBS"
-          required
-          inputMode="numeric"
-          maxLength={12}
-          value={f.nbs}
-          onChange={mudarMascarado('nbs', mascararNbs)}
+          obrigatorio
+          limpavel
+          maxVisiveis={200}
+          opcoes={opcoesNbs}
+          valor={f.nbs}
+          aoMudar={(valor) => aoSelecionarCampo('nbs', valor)}
           erro={erros.nbs}
-          dica="9 dígitos da NBS compatível com o item LC 116."
+          placeholder="Selecione a NBS compatível"
+          dica="Lista somente os códigos NBS correlacionados no Anexo VIII."
         />
-        <Campo
+        <SelectBusca
           rotulo="Indicador da operação (cIndOp)"
-          required
-          inputMode="numeric"
-          maxLength={6}
-          value={f.codigo_indicador_operacao}
-          onChange={mudarDigitos('codigo_indicador_operacao', 6)}
+          obrigatorio
+          limpavel
+          opcoes={opcoesIndicadores}
+          valor={f.codigo_indicador_operacao}
+          aoMudar={(valor) => aoSelecionarCampo('codigo_indicador_operacao', valor)}
           erro={erros.codigo_indicador_operacao}
-          dica="6 dígitos do Anexo VIII."
+          placeholder="Selecione o cIndOp"
+          dica="Preenchido automaticamente quando há uma única opção possível."
         />
-        <Campo
+        <SelectBusca
           rotulo="CST do IBS/CBS"
-          required
-          inputMode="numeric"
-          maxLength={3}
-          value={f.cst_ibs_cbs}
-          onChange={mudarDigitos('cst_ibs_cbs', 3)}
+          obrigatorio
+          limpavel
+          opcoes={opcoesCst}
+          valor={f.cst_ibs_cbs}
+          aoMudar={(valor) => aoSelecionarCampo('cst_ibs_cbs', valor)}
           erro={erros.cst_ibs_cbs}
-          dica="3 dígitos (iguais ao início do cClassTrib)."
+          placeholder="Selecione o CST"
+          dica="3 dígitos (prefixo do cClassTrib, regra E0959)."
         />
-        <Campo
+        <SelectBusca
           rotulo="Classificação tributária (cClassTrib)"
-          required
-          inputMode="numeric"
-          maxLength={6}
-          value={f.c_class_trib}
-          onChange={mudarDigitos('c_class_trib', 6)}
+          obrigatorio
+          limpavel
+          opcoes={opcoesClassificacao}
+          valor={f.c_class_trib}
+          aoMudar={(valor) => aoSelecionarCampo('c_class_trib', valor)}
           erro={erros.c_class_trib}
-          dica="6 dígitos da tabela oficial."
+          placeholder="Selecione o cClassTrib"
+          dica="Ordenado com as classificações sugeridas no Anexo VIII no topo."
         />
       </div>
 
-      <div className="space-y-3 rounded border border-gray-200 p-3 dark:border-gray-800">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-gray-600 dark:text-gray-400">
-            Consulte as combinações do Anexo VIII e as classificações aceitas na NFS-e antes de salvar.
-          </p>
-          <button
-            type="button"
-            className="botao-leve"
-            onClick={consultarCatalogo}
-            disabled={consultandoCatalogo}
-          >
-            {consultandoCatalogo ? 'Consultando catálogo…' : 'Consultar catálogo oficial'}
-          </button>
-        </div>
-        <Aviso tipo="erro">{erroCatalogo}</Aviso>
-
-        {catalogo && (
-          <div className="space-y-3 text-xs" aria-label="Resultados do catálogo oficial">
-            {catalogo.nbs_opcoes?.length > 0 && (
-              <div>
-                <p className="font-medium text-gray-800 dark:text-gray-200">NBS previstas no Anexo VIII:</p>
-                <ul className="mt-1 flex flex-wrap gap-1.5">
-                  {catalogo.nbs_opcoes.slice(0, 12).map((opcao) => (
-                    <li key={opcao.nbs}>
-                      <button
-                        type="button"
-                        className="botao-leve"
-                        onClick={() => setF((atual) => ({ ...atual, nbs: mascararNbs(opcao.nbs) }))}
-                      >
-                        Usar NBS {opcao.nbs}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {catalogo.indicadores?.length > 0 && (
-              <div>
-                <p className="font-medium text-gray-800 dark:text-gray-200">
-                  Indicadores de operação (cIndOp) para item e NBS:
-                </p>
-                <ul className="mt-1 flex flex-wrap gap-1.5">
-                  {catalogo.indicadores.map((ind) => (
-                    <li key={ind.codigo} className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        className="botao-leve"
-                        onClick={() => setF((atual) => ({ ...atual, codigo_indicador_operacao: ind.codigo }))}
-                      >
-                        Usar cIndOp {ind.codigo}
-                      </button>
-                      {ind.local_fornecimento && (
-                        <span className="text-gray-600 dark:text-gray-400">({ind.local_fornecimento})</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {catalogo.classificacoes?.length > 0 && (
-              <div>
-                <p className="font-medium text-gray-800 dark:text-gray-200">
-                  Classificações tributárias (cClassTrib) aceitas:
-                </p>
-                <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto">
-                  {catalogo.classificacoes.slice(0, 15).map((itemClass) => (
-                    <li key={itemClass.codigo} className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        className="botao-leve"
-                        onClick={() =>
-                          setF((atual) => ({
-                            ...atual,
-                            c_class_trib: itemClass.codigo,
-                            cst_ibs_cbs: itemClass.cst,
-                          }))
-                        }
-                      >
-                        Usar {itemClass.codigo}
-                      </button>
-                      <span className="text-gray-700 dark:text-gray-300">
-                        CST {itemClass.cst} — {itemClass.descricao}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
+      <Aviso tipo="erro">{erroCatalogo}</Aviso>
       <Aviso tipo="erro">{erroGeral && Object.keys(erros).length === 0 ? erroGeral : ''}</Aviso>
       <div className="flex gap-2">
         <button type="submit" className="botao" disabled={salvando}>
