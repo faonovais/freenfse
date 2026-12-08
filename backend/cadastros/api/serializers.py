@@ -135,6 +135,8 @@ class ServicoSerializer(serializers.ModelSerializer):
     """Serviço com vigência e vínculo obrigatório a um serviço oficial da empresa."""
 
     servico_oficial_detalhes = serializers.SerializerMethodField()
+    regra_incidencia = serializers.SerializerMethodField()
+    regra_incidencia_descricao = serializers.SerializerMethodField()
 
     class Meta:
         model = Servico
@@ -142,6 +144,8 @@ class ServicoSerializer(serializers.ModelSerializer):
             "id",
             *CAMPOS_DO_SERVICO,
             "servico_oficial_detalhes",
+            "regra_incidencia",
+            "regra_incidencia_descricao",
             "criado_em",
             "atualizado_em",
         ]
@@ -171,6 +175,19 @@ class ServicoSerializer(serializers.ModelSerializer):
             return None
         oficial = ServicoOficial.objects.filter(pk=servico.servico_oficial_id).first()
         return ServicoOficialResumoSerializer(oficial).data if oficial else None
+
+    def get_regra_incidencia(self, servico):
+        """Regra de incidência do ISSQN no Anexo VI (`EP`, `LP`, `ET` ou `SEM_INCIDENCIA`)."""
+        from fiscal.referencias import incidencia
+
+        return incidencia.regra_de_incidencia(servico.codigo_tributacao_nacional) or ""
+
+    def get_regra_incidencia_descricao(self, servico):
+        """Descrição legível da regra de incidência do ISSQN do serviço."""
+        from fiscal.referencias import incidencia
+
+        regra = incidencia.regra_de_incidencia(servico.codigo_tributacao_nacional)
+        return incidencia.DESCRICAO.get(regra, "")
 
     def validate(self, atributos):
         """Exige serviço oficial vinculado e trava os 5 campos fiscais oficiais."""

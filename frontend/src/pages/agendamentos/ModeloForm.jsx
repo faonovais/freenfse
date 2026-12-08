@@ -250,8 +250,20 @@ export default function ModeloForm() {
     [servicos],
   )
 
+  const servicoEscolhido = useMemo(() => servicos.find((s) => s.id === f.servico), [servicos, f.servico])
+  const permiteEditarMunicipioPrestacao = servicoEscolhido?.regra_incidencia === 'LP'
+
   const mudar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.value }))
-  const alterarCampo = (campo) => (valor) => setF((atual) => ({ ...atual, [campo]: valor }))
+  const alterarCampo = (campo) => (valor) => {
+    setF((atual) => {
+      const proximo = { ...atual, [campo]: valor }
+      if (campo === 'servico') {
+        const selecionado = servicos.find((s) => s.id === valor)
+        if (selecionado?.regra_incidencia !== 'LP') proximo.municipio_prestacao = ''
+      }
+      return proximo
+    })
+  }
   const marcar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.checked }))
 
   function inserirVariavel(nome) {
@@ -329,7 +341,7 @@ export default function ModeloForm() {
                 rotulo="Serviço"
                 opcoes={opcoesServicos}
                 valor={f.servico}
-                aoMudar={(valor) => setF((atual) => ({ ...atual, servico: valor }))}
+                aoMudar={alterarCampo('servico')}
                 vazio="Nenhum serviço encontrado"
               />
               <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
@@ -450,12 +462,13 @@ export default function ModeloForm() {
           <section aria-label="Município da prestação do modelo" className="space-y-2 text-sm">
             <SeletorMunicipio
               rotulo="Município da prestação"
-              valor={f.municipio_prestacao}
+              valor={permiteEditarMunicipioPrestacao ? f.municipio_prestacao : ''}
               aoMudar={(codigo) => setF((atual) => ({ ...atual, municipio_prestacao: codigo }))}
+              desabilitado={!permiteEditarMunicipioPrestacao}
               erro={erros.codigo_municipio_prestacao}
               padrao={municipioPadrao}
               textoDoPadrao="Em branco, vale o município do emissor"
-              dica="Onde o serviço é prestado nas notas deste modelo. Só muda a alíquota do ISS nos serviços cujo ISSQN é devido no local da prestação; cada rascunho ainda pode ajustar."
+              dica="Onde o serviço é prestado nas notas deste modelo. Editável apenas quando o ISSQN incide no local da prestação (LP); cada rascunho ainda pode ajustar."
             />
           </section>
 

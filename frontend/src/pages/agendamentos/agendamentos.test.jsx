@@ -564,6 +564,7 @@ describe('Formulário do modelo', () => {
         [`GET ${B}/modelos/1/`]: { status: 200, dados: modelo },
         [`PATCH ${B}/modelos/1/`]: { status: 200, dados: modelo },
         [`GET ${B}/modelos/`]: { status: 200, dados: [] },
+        'GET /api/cadastros/servicos/': { status: 200, dados: [{ ...SERVICOS[0], regra_incidencia: 'LP' }] },
         ...MUNICIPIOS,
         ...extras,
       })
@@ -601,6 +602,32 @@ describe('Formulário do modelo', () => {
       expect(await screen.findByText(/Selecionado:/)).toHaveTextContent('Palmas/TO')
 
       fireEvent.click(screen.getByRole('button', { name: 'Voltar ao padrão' }))
+
+      expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '' })
+    })
+
+    it('em serviço EP exibe o município padrão desabilitado e limpa o município ao trocar de LP para EP', async () => {
+      const { chamadas } = abrirModelo(
+        { ...MODELO, codigo_municipio_prestacao: '1721000' },
+        {
+          'GET /api/cadastros/servicos/': {
+            status: 200,
+            dados: [
+              { ...SERVICOS[0], id: 3, nome: 'Serviço LP', regra_incidencia: 'LP' },
+              { ...SERVICOS[0], id: 4, nome: 'Serviço EP', regra_incidencia: 'EP' },
+            ],
+          },
+        },
+      )
+      await screen.findByLabelText('Nome do modelo')
+      expect(await screen.findByText(/Selecionado:/)).toHaveTextContent('Palmas/TO')
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Serviço' }))
+      fireEvent.mouseDown(await screen.findByRole('option', { name: /Serviço EP/ }))
+
+      const campoTravado = screen.getByLabelText('Município da prestação')
+      expect(campoTravado).toBeDisabled()
+      await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
 
       expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '' })
     })

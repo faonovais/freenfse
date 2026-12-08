@@ -123,4 +123,16 @@ describe('SeletorMunicipio', () => {
     await waitFor(() => expect(chamadas.length).toBe(1))
     expect(chamadas[0].cabecalhos['X-Empresa']).toBe('4')
   })
+
+  it('desabilitado mantém o campo visível exibindo o padrão sem permitir edição', async () => {
+    instalarApiFalsa({
+      'GET /api/cadastros/municipios/': (chamada) => ({ status: 200, dados: chamada.url.includes('codigo=2101400') ? [BALSAS] : [] }),
+    })
+    render(<SeletorMunicipio rotulo="Município" valor="" aoMudar={vi.fn()} padrao="2101400" desabilitado />)
+
+    const campo = screen.getByLabelText('Município')
+    expect(campo).toBeDisabled()
+    await waitFor(() => expect(campo).toHaveValue('Balsas/MA (IBGE 2101400)'))
+    expect(screen.queryByRole('button', { name: 'Voltar ao padrão' })).not.toBeInTheDocument()
+  })
 })

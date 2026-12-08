@@ -553,33 +553,67 @@ describe('Emissão guiada', () => {
           return { status: 200, dados: [] }
         },
       }
+      const SERVICO_LP = { status: 200, dados: [{ ...COM_CLASSIFICACAO.dados[0], regra_incidencia: 'LP' }] }
       const abrirComMunicipio = (extras = {}, rota = '/fiscal/notas/nova') =>
-        abrirComServico({ [`GET ${NOTAS}prontidao/`]: PRONTA_COM_EMISSOR, ...municipios, ...extras }, rota)
+        abrirComServico(
+          { [`GET ${NOTAS}prontidao/`]: PRONTA_COM_EMISSOR, 'GET /api/cadastros/servicos/': SERVICO_LP, ...municipios, ...extras },
+          rota,
+        )
       const corpoDaPrevia = (chamadas) => chamadas.find((c) => c.caminho === `${NOTAS}previa/`).corpo
 
       it('em branco, diz que vale o município do emissor e o envia vazio (herda)', async () => {
         const { chamadas } = abrirComMunicipio()
 
+        await preencher()
         expect(await screen.findByText(/Em branco, vale o município do emissor/)).toBeInTheDocument()
         expect(await screen.findByText('Balsas/MA')).toBeInTheDocument()
-        await conferir()
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
 
         expect(corpoDaPrevia(chamadas).codigo_municipio_prestacao).toBe('')
       })
 
       it('escolhendo outro município, ele vai no corpo e "Voltar ao padrão" o devolve em branco', async () => {
         const { chamadas } = abrirComMunicipio()
+        await preencher()
         const campo = await screen.findByRole('combobox', { name: 'Município da prestação' })
         fireEvent.change(campo, { target: { value: 'pal' } })
         fireEvent.mouseDown(await screen.findByRole('option', { name: /Palmas\/TO/ }))
 
-        await conferir()
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
         expect(corpoDaPrevia(chamadas).codigo_municipio_prestacao).toBe('1721000')
 
         fireEvent.click(screen.getByRole('button', { name: 'Voltar ao padrão' }))
         fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
         await waitFor(() => expect(chamadas.filter((c) => c.caminho === `${NOTAS}previa/`)).toHaveLength(2))
         expect(chamadas.filter((c) => c.caminho === `${NOTAS}previa/`)[1].corpo.codigo_municipio_prestacao).toBe('')
+      })
+
+      it('em serviço sem incidência LP, exibe o município padrão desabilitado e limpa eventual override ao trocar de serviço', async () => {
+        const SERVICOS_MISTOS = {
+          status: 200,
+          dados: [
+            { ...COM_CLASSIFICACAO.dados[0], id: 3, nome: 'Consultoria LP', regra_incidencia: 'LP' },
+            { ...COM_CLASSIFICACAO.dados[0], id: 4, nome: 'Assessoria EP', regra_incidencia: 'EP' },
+          ],
+        }
+        const { chamadas } = abrirComMunicipio({ 'GET /api/cadastros/servicos/': SERVICOS_MISTOS })
+        await preencher()
+        const campoLp = await screen.findByRole('combobox', { name: 'Município da prestação' })
+        fireEvent.change(campoLp, { target: { value: 'pal' } })
+        fireEvent.mouseDown(await screen.findByRole('option', { name: /Palmas\/TO/ }))
+
+        fireEvent.click(screen.getByRole('combobox', { name: 'Serviço' }))
+        fireEvent.mouseDown(await screen.findByRole('option', { name: /Assessoria EP/ }))
+
+        const campoTravado = screen.getByLabelText('Município da prestação')
+        expect(campoTravado).toBeDisabled()
+        await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
+        expect(corpoDaPrevia(chamadas).codigo_municipio_prestacao).toBe('')
       })
 
       it('a conferência mostra o município da prestação e de onde ele veio', async () => {
@@ -672,6 +706,10 @@ describe('Emissão guiada', () => {
               ? [{ codigo: '1721000', nome: 'Palmas', uf: 'TO' }]
               : [{ codigo: '2101400', nome: 'Balsas', uf: 'MA' }],
           }),
+          'GET /api/cadastros/servicos/': {
+            status: 200,
+            dados: [{ ...COM_CLASSIFICACAO.dados[0], regra_incidencia: 'LP' }],
+          },
         }
         abrirRascunho(
           { ibs_cbs: null, ibs_cbs_nota: null, ibs_cbs_modelo: null, municipio_prestacao_nota: null, municipio_prestacao_modelo: '2101400' },

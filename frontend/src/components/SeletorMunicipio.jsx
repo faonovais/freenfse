@@ -18,6 +18,7 @@ export default function SeletorMunicipio({
   erro,
   dica,
   obrigatorio = false,
+  desabilitado = false,
   padrao = null,
   textoDoPadrao = 'Padrão',
   apiMunicipios = municipios,
@@ -25,6 +26,7 @@ export default function SeletorMunicipio({
   const id = useId()
   const idMensagem = `${id}-mensagem`
   const [escolhido, setEscolhido] = useState(null)
+  const [padraoResolvido, setPadraoResolvido] = useState(null)
   const [busca, setBusca] = useState('')
   const [resultados, setResultados] = useState([])
   const [aberto, setAberto] = useState(false)
@@ -46,7 +48,18 @@ export default function SeletorMunicipio({
   }, [valor, apiMunicipios])
 
   useEffect(() => {
-    if (busca.trim().length < 2) return undefined
+    if (!desabilitado || valor || !padrao) return undefined
+    let ativo = true
+    apiMunicipios.obterPorCodigo(padrao).then((resposta) => {
+      if (ativo && resposta.ok && resposta.dados.length > 0) setPadraoResolvido(resposta.dados[0])
+    })
+    return () => {
+      ativo = false
+    }
+  }, [desabilitado, valor, padrao, apiMunicipios])
+
+  useEffect(() => {
+    if (desabilitado || busca.trim().length < 2) return undefined
     let ativo = true
     const temporizador = setTimeout(() => {
       apiMunicipios.buscar(busca.trim()).then((resposta) => {
@@ -57,7 +70,7 @@ export default function SeletorMunicipio({
       ativo = false
       clearTimeout(temporizador)
     }
-  }, [busca, apiMunicipios])
+  }, [busca, apiMunicipios, desabilitado])
 
   function escolher(municipio) {
     setEscolhido(municipio)
@@ -65,6 +78,37 @@ export default function SeletorMunicipio({
     setBusca('')
     setResultados([])
     aoMudar(municipio.codigo)
+  }
+
+  const municipioPadraoAtual = padraoResolvido?.codigo === padrao ? padraoResolvido : null
+  const municipioDesabilitado = valor ? escolhido : municipioPadraoAtual
+  const codigoDesabilitado = valor || padrao
+  const textoDesabilitado = municipioDesabilitado
+    ? `${municipioDesabilitado.nome}/${municipioDesabilitado.uf} (IBGE ${municipioDesabilitado.codigo})`
+    : codigoDesabilitado
+      ? `IBGE ${codigoDesabilitado}`
+      : '—'
+
+  if (desabilitado) {
+    return (
+      <div className="text-sm">
+        <label htmlFor={id}>{rotulo}</label>
+        <input
+          id={id}
+          type="text"
+          disabled
+          readOnly
+          aria-describedby={erro || dica ? idMensagem : undefined}
+          className="campo mt-1 cursor-not-allowed opacity-75"
+          value={textoDesabilitado}
+        />
+        {(erro || dica) && (
+          <p id={idMensagem} className={`mt-1 text-xs ${erro ? 'text-estado-erro' : 'text-gray-600 dark:text-gray-400'}`}>
+            {erro || dica}
+          </p>
+        )}
+      </div>
+    )
   }
 
   return (

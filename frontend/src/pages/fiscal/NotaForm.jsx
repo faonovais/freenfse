@@ -425,6 +425,7 @@ export default function NotaForm() {
   const destinatarioHerdado = doModelo.indicador_destinatario ?? empresaIbs?.indicador_destinatario ?? 0
 
   const servicoEscolhido = useMemo(() => servicos.find((s) => s.id === f.servico), [servicos, f.servico])
+  const permiteEditarMunicipioPrestacao = servicoEscolhido?.regra_incidencia === 'LP'
   // O destinatário só é pedido quando ele é outra pessoa: indDest = 1, escolhido aqui ou herdado.
   const indDestEfetivo = f.indicador_destinatario !== '' ? Number(f.indicador_destinatario) : destinatarioHerdado
   const destinatarioPadrao = pessoas.find((p) => p.id === destinatarioDoModelo)
@@ -436,7 +437,14 @@ export default function NotaForm() {
   }
   const escolher = (campo) => (valor) => {
     setPrevia(null)
-    setF((atual) => ({ ...atual, [campo]: valor }))
+    setF((atual) => {
+      const proximo = { ...atual, [campo]: valor }
+      if (campo === 'servico') {
+        const selecionado = servicos.find((s) => s.id === valor)
+        if (selecionado?.regra_incidencia !== 'LP') proximo.municipio_prestacao = ''
+      }
+      return proximo
+    })
   }
 
   async function consultarDoFormulario(acao) {
@@ -619,12 +627,13 @@ export default function NotaForm() {
           </div>
           <SeletorMunicipio
             rotulo="Município da prestação"
-            valor={f.municipio_prestacao}
+            valor={permiteEditarMunicipioPrestacao ? f.municipio_prestacao : ''}
             aoMudar={escolher('municipio_prestacao')}
+            desabilitado={!permiteEditarMunicipioPrestacao}
             erro={erros.codigo_municipio_prestacao}
             padrao={municipioDoModelo || prontidao?.municipio_prestacao_padrao || null}
             textoDoPadrao={municipioDoModelo ? 'Em branco, vale o do modelo' : 'Em branco, vale o município do emissor'}
-            dica="Onde o serviço foi prestado. Só muda a alíquota do ISS nos serviços cujo ISSQN é devido no local da prestação."
+            dica="Onde o serviço foi prestado. Editável apenas quando o ISSQN incide no local da prestação (LP)."
           />
         </fieldset>
 
