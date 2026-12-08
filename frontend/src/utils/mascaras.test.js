@@ -6,6 +6,7 @@ import {
   editarDecimalComCursor,
   formatarDecimalParaEntrada,
   mascararCep,
+  mascararCnae,
   mascararCnpj,
   mascararCodigoNacional,
   mascararCpf,
@@ -48,10 +49,11 @@ describe('máscaras decimais (moeda e percentual)', () => {
 })
 
 describe('máscaras de códigos fiscais e documentos', () => {
-  it('formata código nacional, NBS e limita apenasDigitos', () => {
+  it('formata código nacional, NBS, CNAE e limita apenasDigitos', () => {
     expect(apenasDigitos('01.02-3x', 5)).toBe('01023')
     expect(mascararCodigoNacional('170101')).toBe('17.01.01')
     expect(mascararNbs('106084000')).toBe('1.0608.40.00')
+    expect(mascararCnae('6201501')).toBe('6201-5/01')
   })
 
   it('formata CPF, CNPJ numérico/alfanumérico, CEP e telefone', () => {

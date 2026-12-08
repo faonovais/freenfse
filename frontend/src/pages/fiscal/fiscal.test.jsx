@@ -583,6 +583,9 @@ describe('Serviços oficiais', () => {
   const OFICIAIS = '/api/fiscal/servicos-oficiais/'
   const ITEM = {
     id: 4,
+    codigo_cnae: '6201501',
+    cnae_formatado: '6201-5/01',
+    descricao_cnae: 'Desenvolvimento de programas de computador sob encomenda',
     codigo_tributacao_nacional: '010101',
     descricao_item_lc116: '01.01.01 (estabelecimento do prestador)',
     nbs: '115021000',
@@ -594,6 +597,7 @@ describe('Serviços oficiais', () => {
     ativo: true,
   }
   const CATALOGO = {
+    cnaes: [{ codigo: '6201501', codigo_formatado: '6201-5/01', descricao: 'Desenvolvimento de programas de computador sob encomenda' }],
     itens_lc116: [{ codigo: '010101', codigo_formatado: '01.01.01', regra_incidencia: 'EP', descricao: 'estabelecimento do prestador' }],
     nbs_opcoes: [{ nbs: '115021000', indicadores: ['100301'] }],
     indicadores: [{ codigo: '100301', local_fornecimento: 'Domicílio principal do adquirente', classes_possiveis: ['000001'] }],
@@ -609,10 +613,13 @@ describe('Serviços oficiais', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Serviços oficiais' }))
     const tabela = await screen.findByRole('table', { name: 'Serviços oficiais vinculados' })
-    expect(await within(tabela).findByText('115021000')).toBeInTheDocument()
+    expect(await within(tabela).findByText('6201-5/01')).toBeInTheDocument()
+    expect(within(tabela).getByText('115021000')).toBeInTheDocument()
     expect(within(tabela).getByText('Domicílio principal do adquirente')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Novo serviço oficial' }))
+    fireEvent.change(screen.getByLabelText('CNAE'), { target: { value: '6201501' } })
+    expect(screen.getByLabelText('CNAE')).toHaveValue('6201-5/01')
     fireEvent.change(screen.getByLabelText('Código de tributação nacional (LC 116)'), { target: { value: '010101' } })
     expect(screen.getByLabelText('Código de tributação nacional (LC 116)')).toHaveValue('01.01.01')
     fireEvent.click(screen.getByRole('button', { name: 'Consultar catálogo oficial' }))
@@ -626,6 +633,7 @@ describe('Serviços oficiais', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar serviço oficial' }))
     await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST' && c.caminho === OFICIAIS)).toBe(true))
     expect(chamadas.find((c) => c.metodo === 'POST' && c.caminho === OFICIAIS).corpo).toMatchObject({
+      codigo_cnae: '6201501',
       codigo_tributacao_nacional: '010101',
       nbs: '115021000',
       cst_ibs_cbs: '000',

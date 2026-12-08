@@ -13,6 +13,8 @@ const SERVICOS = '/api/cadastros/servicos/'
 const OFICIAIS = `${SERVICOS}oficiais-disponiveis/`
 const OFICIAL_CONSULTORIA = {
   id: 9,
+  codigo_cnae: '7490199',
+  cnae_formatado: '7490-1/99',
   codigo_tributacao_nacional: '170101',
   descricao_item_lc116: '17.01.01 (estabelecimento do prestador)',
   nbs: '106084000',

@@ -230,6 +230,8 @@ describe('administração de empresas', () => {
   it('lista e vincula serviços oficiais ao criar e editar empresa', async () => {
     const servicoOficial = {
       id: 7,
+      codigo_cnae: '6201501',
+      cnae_formatado: '6201-5/01',
       codigo_tributacao_nacional: '010101',
       descricao_item_lc116: 'Análise e desenvolvimento de sistemas',
       nbs: '115021000',

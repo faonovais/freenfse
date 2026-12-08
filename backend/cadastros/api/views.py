@@ -165,7 +165,11 @@ class ServicoViewSet(
     def oficiais_disponiveis(self, request):
         """Serviços oficiais ativos vinculados à empresa para escolha no cadastro de serviço."""
         itens = request.empresa.servicos_oficiais.filter(ativo=True).order_by(
-            "codigo_tributacao_nacional", "nbs", "c_class_trib", "codigo_indicador_operacao"
+            "codigo_cnae",
+            "codigo_tributacao_nacional",
+            "nbs",
+            "c_class_trib",
+            "codigo_indicador_operacao",
         )
         return Response(ServicoOficialResumoSerializer(itens, many=True).data)
 

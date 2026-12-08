@@ -394,6 +394,7 @@ def test_master_lista_e_vincula_servicos_oficiais_na_empresa(cliente_de, master)
     from core.models import ServicoOficial
 
     oficial = ServicoOficial(
+        codigo_cnae="6201501",
         codigo_tributacao_nacional="010101",
         nbs="115021000",
         cst_ibs_cbs="000",
@@ -403,6 +404,7 @@ def test_master_lista_e_vincula_servicos_oficiais_na_empresa(cliente_de, master)
     oficial.full_clean()
     oficial.save()
     inativo = ServicoOficial(
+        codigo_cnae="6201501",
         codigo_tributacao_nacional="010101",
         nbs="115022000",
         cst_ibs_cbs="000",

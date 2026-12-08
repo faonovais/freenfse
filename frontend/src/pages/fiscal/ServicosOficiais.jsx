@@ -9,12 +9,13 @@ import { useFormularioSujo } from '../../hooks/useFormularioSujo.js'
 import { useGridLocal } from '../../hooks/useGridLocal.js'
 import { useLista } from '../../hooks/useLista.js'
 import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
-import { apenasDigitos, mascararCodigoNacional, mascararNbs } from '../../utils/mascaras.js'
+import { apenasDigitos, mascararCnae, mascararCodigoNacional, mascararNbs } from '../../utils/mascaras.js'
 
 const SEM_FILTRO = {}
 
 function formularioDe(item) {
   return {
+    codigo_cnae: mascararCnae(item?.codigo_cnae ?? ''),
     codigo_tributacao_nacional: mascararCodigoNacional(item?.codigo_tributacao_nacional ?? ''),
     nbs: mascararNbs(item?.nbs ?? ''),
     cst_ibs_cbs: apenasDigitos(item?.cst_ibs_cbs ?? '', 3),
@@ -26,6 +27,7 @@ function formularioDe(item) {
 
 function corpoDe(f) {
   return {
+    codigo_cnae: apenasDigitos(f.codigo_cnae, 7),
     codigo_tributacao_nacional: apenasDigitos(f.codigo_tributacao_nacional, 6),
     nbs: apenasDigitos(f.nbs, 9),
     cst_ibs_cbs: apenasDigitos(f.cst_ibs_cbs, 3),
@@ -100,6 +102,16 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
       </h3>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Campo
+          rotulo="CNAE"
+          required
+          inputMode="numeric"
+          maxLength={9}
+          value={f.codigo_cnae}
+          onChange={mudarMascarado('codigo_cnae', mascararCnae)}
+          erro={erros.codigo_cnae}
+          dica="7 dígitos da subclasse CNAE oficial, por exemplo 6201-5/01."
+        />
         <Campo
           rotulo="Código de tributação nacional (LC 116)"
           required
@@ -260,7 +272,7 @@ function FormServicoOficial({ item, aoSalvar, aoCancelar }) {
 }
 
 /**
- * Cadastro e consulta de serviços oficiais (LC 116 + NBS + IBS/CBS) vinculados à empresa.
+ * Cadastro e consulta de serviços oficiais (CNAE + LC 116 + NBS + IBS/CBS) vinculados à empresa.
  */
 export default function ServicosOficiais({ embutido = false }) {
   const Titulo = embutido ? 'h2' : 'h1'
@@ -271,7 +283,7 @@ export default function ServicosOficiais({ embutido = false }) {
   const [filtros, setFiltros] = useState(SEM_FILTRO)
   const { itens, carregando, erro, recarregar } = useLista(servicosOficiais.listar, filtros)
   const { itensOrdenados, ordenacao, ordenarPor } = useGridLocal(itens, {
-    colunaInicial: 'codigo_tributacao_nacional',
+    colunaInicial: 'codigo_cnae',
   })
   const [edicao, setEdicao] = useState(null)
   const [erroAcao, setErroAcao] = useState('')
@@ -304,7 +316,7 @@ export default function ServicosOficiais({ embutido = false }) {
             Serviços oficiais
           </Titulo>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Combinações oficiais de tributação nacional (LC 116), NBS e classificação IBS/CBS disponíveis para o
+            Combinações oficiais de CNAE, tributação nacional (LC 116), NBS e classificação IBS/CBS disponíveis para o
             cadastro de serviços da empresa.
           </p>
         </div>
@@ -352,6 +364,7 @@ export default function ServicosOficiais({ embutido = false }) {
           <caption className="sr-only">Serviços oficiais vinculados</caption>
           <thead className="border-b border-gray-200 dark:border-gray-800">
             <tr>
+              <CabecalhoColuna rotulo="CNAE" coluna="codigo_cnae" ordenacao={ordenacao} aoOrdenar={ordenarPor} />
               <CabecalhoColuna
                 rotulo="Código LC 116"
                 coluna="codigo_tributacao_nacional"
@@ -378,20 +391,28 @@ export default function ServicosOficiais({ embutido = false }) {
           <tbody>
             {carregando && (
               <tr>
-                <td colSpan={6} className="px-3 py-4 text-gray-600 dark:text-gray-400">
+                <td colSpan={7} className="px-3 py-4 text-gray-600 dark:text-gray-400">
                   Carregando…
                 </td>
               </tr>
             )}
             {!carregando && itens.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-4 text-gray-600 dark:text-gray-400">
+                <td colSpan={7} className="px-3 py-4 text-gray-600 dark:text-gray-400">
                   Nenhum serviço oficial vinculado a esta empresa.
                 </td>
               </tr>
             )}
             {itensOrdenados.map((item) => (
               <tr key={item.id} className="border-b border-gray-200 last:border-0 dark:border-gray-800">
+                <td className="px-3 py-2">
+                  <span className="font-medium tabular-nums">
+                    {item.cnae_formatado || mascararCnae(item.codigo_cnae) || '—'}
+                  </span>
+                  {item.descricao_cnae && (
+                    <span className="block text-xs text-gray-600 dark:text-gray-400">{item.descricao_cnae}</span>
+                  )}
+                </td>
                 <td className="px-3 py-2">
                   <span className="font-medium tabular-nums">{item.codigo_tributacao_nacional}</span>
                   {item.descricao_item_lc116 && (

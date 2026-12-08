@@ -105,6 +105,11 @@ function FormEmpresa({ empresa, servicosOficiaisDisponiveis = [], aoSalvar, aoCa
                   onChange={() => alternarServicoOficial(servico.id)}
                 />
                 <span>
+                  {servico.codigo_cnae ? (
+                    <>
+                      CNAE <strong>{servico.cnae_formatado || servico.codigo_cnae}</strong> ·{' '}
+                    </>
+                  ) : null}
                   LC 116 <strong>{servico.codigo_tributacao_nacional}</strong> · NBS <strong>{servico.nbs}</strong> ·
                   cClassTrib <strong>{servico.c_class_trib}</strong> · cIndOp{' '}
                   <strong>{servico.codigo_indicador_operacao}</strong>

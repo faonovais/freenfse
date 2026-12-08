@@ -142,7 +142,11 @@ class EmpresaViewSet(_AdminGlobalViewSet):
     def servicos_oficiais(self, request):
         """Lista os serviços oficiais ativos disponíveis para vincular a empresas."""
         itens = ServicoOficial.objects.filter(ativo=True).order_by(
-            "codigo_tributacao_nacional", "nbs", "c_class_trib", "codigo_indicador_operacao"
+            "codigo_cnae",
+            "codigo_tributacao_nacional",
+            "nbs",
+            "c_class_trib",
+            "codigo_indicador_operacao",
         )
         return Response(ServicoOficialResumoSerializer(itens, many=True).data)
 

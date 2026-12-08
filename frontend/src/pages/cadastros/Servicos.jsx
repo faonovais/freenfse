@@ -184,7 +184,7 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
           erro={erros.servico_oficial_id}
           opcoes={oficiais.map((oficial) => ({
             valor: String(oficial.id),
-            rotulo: `${oficial.codigo_tributacao_nacional} · NBS ${oficial.nbs} · cClassTrib ${oficial.c_class_trib} · cIndOp ${oficial.codigo_indicador_operacao}`,
+            rotulo: `${oficial.codigo_cnae ? `CNAE ${oficial.cnae_formatado || oficial.codigo_cnae} · ` : ''}${oficial.codigo_tributacao_nacional} · NBS ${oficial.nbs} · cClassTrib ${oficial.c_class_trib} · cIndOp ${oficial.codigo_indicador_operacao}`,
           }))}
           dica="Define código LC 116, NBS, CST, cClassTrib e cIndOp (somente leitura abaixo)."
         />

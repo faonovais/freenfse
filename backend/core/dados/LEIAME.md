@@ -145,3 +145,24 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+# Subclasses CNAE 2.3 do IBGE (`cnaes_ibge.json`)
+
+Tabela oficial das **1.332 subclasses CNAE 2.3** com código de **7 dígitos** e descrição,
+usada offline por `core.cnaes` para validar e sugerir CNAEs no cadastro de serviços oficiais e
+no cadastro completo das empresas.
+
+```bash
+python manage.py atualizar_cnaes_ibge
+```
+
+| Item | Valor |
+|---|---|
+| Fonte oficial | IBGE — API de Dados Abertos (CNAE 2.3 Subclasses) |
+| Endereço | `https://servicodados.ibge.gov.br/api/v2/cnae/subclasses` |
+| Obtida em | **2026-12-08** |
+| Registros | 1.332 subclasses (7 dígitos únicos) |
+| SHA-256 de `cnaes_ibge.json` | `0a439a207f79aecc4e5ec799f40dd1991fd509b1f68b59ef5fdc74281d2fa2b5` |
+

@@ -1,7 +1,8 @@
-"""Cadastro e catálogo oficial de serviços (LC 116 + NBS + IBS/CBS)."""
+"""Cadastro e catálogo oficial de serviços (CNAE + LC 116 + NBS + IBS/CBS)."""
 
 import re
 
+from core import cnaes
 from fiscal.referencias import classificacao, incidencia, indop, local_fornecimento
 
 
@@ -10,7 +11,7 @@ def _apenas_digitos(valor):
 
 
 def consultar_catalogo_oficial(*, codigo_nacional="", nbs="", c_class_trib=""):
-    """Consulta itens LC 116, NBS, cIndOp e classificações IBS/CBS nas referências oficiais."""
+    """Consulta CNAEs, itens LC 116, NBS, cIndOp e classificações IBS/CBS nas referências."""
     cod = _apenas_digitos(codigo_nacional)
     nbs_limpa = _apenas_digitos(nbs)
     cclass_limpa = _apenas_digitos(c_class_trib)
@@ -78,6 +79,7 @@ def consultar_catalogo_oficial(*, codigo_nacional="", nbs="", c_class_trib=""):
     classificacoes.sort(key=lambda item: (not item["sugerida_no_anexo_viii"], item["codigo"]))
 
     return {
+        "cnaes": cnaes.todos(),
         "itens_lc116": itens_lc116,
         "nbs_opcoes": nbs_opcoes,
         "indicadores": indicadores,

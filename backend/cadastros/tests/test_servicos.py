@@ -251,6 +251,7 @@ def test_oficiais_disponiveis_lista_apenas_vinculados_ativos(api_de, empresa_a, 
     oficial_a = garantir_servico_oficial(empresa_a, codigo_tributacao_nacional="010101")
     garantir_servico_oficial(empresa_b, codigo_tributacao_nacional="170101")
     inativo = ServicoOficial(
+        codigo_cnae="7490199",
         codigo_tributacao_nacional="170101",
         nbs="110014000",
         cst_ibs_cbs="000",

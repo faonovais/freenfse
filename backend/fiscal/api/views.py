@@ -313,12 +313,15 @@ class ServicoOficialViewSet(
         busca = self.request.query_params.get("busca", "").strip()
         if busca:
             digitos = "".join(c for c in busca if c.isdigit())
-            filtro = consulta.filter(descricao_item_lc116__icontains=busca) | consulta.filter(
-                descricao_class_trib__icontains=busca
+            filtro = (
+                consulta.filter(descricao_cnae__icontains=busca)
+                | consulta.filter(descricao_item_lc116__icontains=busca)
+                | consulta.filter(descricao_class_trib__icontains=busca)
             )
             if digitos:
                 filtro = (
                     filtro
+                    | consulta.filter(codigo_cnae__icontains=digitos)
                     | consulta.filter(codigo_tributacao_nacional__icontains=digitos)
                     | consulta.filter(nbs__icontains=digitos)
                     | consulta.filter(c_class_trib__icontains=digitos)
@@ -328,7 +331,11 @@ class ServicoOficialViewSet(
         if ativo in ("true", "false"):
             consulta = consulta.filter(ativo=(ativo == "true"))
         return consulta.order_by(
-            "codigo_tributacao_nacional", "nbs", "c_class_trib", "codigo_indicador_operacao"
+            "codigo_cnae",
+            "codigo_tributacao_nacional",
+            "nbs",
+            "c_class_trib",
+            "codigo_indicador_operacao",
         )
 
     def perform_create(self, serializer):

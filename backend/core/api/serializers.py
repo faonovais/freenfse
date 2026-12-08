@@ -13,10 +13,15 @@ from core.validators import normalizar_cnpj, validar_cnpj
 class ServicoOficialResumoSerializer(serializers.ModelSerializer):
     """Resumo de serviço oficial para seleção em empresa e cadastro de serviço."""
 
+    cnae_formatado = serializers.CharField(read_only=True)
+
     class Meta:
         model = ServicoOficial
         fields = [
             "id",
+            "codigo_cnae",
+            "cnae_formatado",
+            "descricao_cnae",
             "codigo_tributacao_nacional",
             "descricao_item_lc116",
             "nbs",
