@@ -36,6 +36,7 @@ class ModeloEntrada(serializers.Serializer):
     servico = serializers.IntegerField(required=False, allow_null=True)
     valores = serializers.DictField(required=False)
     informacoes_complementares = serializers.CharField(required=False, allow_blank=True)
+    discriminacao_servico = serializers.CharField(required=False, allow_blank=True)
     percentual_total_tributos_simples = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
@@ -100,7 +101,11 @@ def aplicar_modelo(modelo, dados):
             if campo in dados["valores"]
         }
     complementos = dict(modelo.complementos or {})
-    for campo in ("informacoes_complementares", "percentual_total_tributos_simples"):
+    for campo in (
+        "informacoes_complementares",
+        "discriminacao_servico",
+        "percentual_total_tributos_simples",
+    ):
         if campo in dados:
             complementos[campo] = dados[campo]
     modelo.complementos = complementos
@@ -163,6 +168,7 @@ def modelo_saida(modelo, *, problemas=None, em_uso=0):
         "valores": modelo.valores or {},
         "tem_valor": modelos.tem_valor(modelo),
         "informacoes_complementares": complementos.get("informacoes_complementares", ""),
+        "discriminacao_servico": complementos.get("discriminacao_servico", ""),
         "percentual_total_tributos_simples": complementos.get("percentual_total_tributos_simples"),
         "competencia_padrao": modelo.competencia_padrao,
         **ibs_cbs_saida(modelo),

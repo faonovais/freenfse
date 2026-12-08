@@ -83,14 +83,14 @@ export default function SelectBusca({
   return (
     <div className="text-sm">
       {rotulo && !ocultarRotulo && (
-        <label htmlFor={id}>
-          {rotulo}
+        <div>
+          <label htmlFor={id}>{rotulo}</label>
           {obrigatorio && (
             <span aria-hidden="true" className="ml-0.5 text-estado-erro">
               *
             </span>
           )}
-        </label>
+        </div>
       )}
       <div ref={raizRef} className={`relative ${rotulo && !ocultarRotulo ? 'mt-1' : ''}`}>
         <div className="flex items-center gap-1">

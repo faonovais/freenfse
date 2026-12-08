@@ -392,17 +392,14 @@ function FormEmpresa({ empresa, servicosOficiaisDisponiveis = [], referencias, a
             erro={erros.cnae_principal}
             placeholder="Busque pelo código 0000-0/00 ou descrição IBGE…"
           />
-          <div className="text-sm">
-            <span className="mb-1 block">CNAEs secundários</span>
-            <SelectMultiBusca
-              rotulo="CNAEs secundários"
-              opcoes={opcoesCnaesSecundarios}
-              valores={cnaesSecundarios}
-              aoMudar={setCnaesSecundarios}
-              placeholder="Selecionar CNAEs secundários…"
-            />
-            {erros.cnaes_secundarios && <p className="mt-1 text-xs text-estado-erro">{erros.cnaes_secundarios}</p>}
-          </div>
+          <SelectMultiBusca
+            rotulo="CNAEs secundários"
+            opcoes={opcoesCnaesSecundarios}
+            valores={cnaesSecundarios}
+            aoMudar={setCnaesSecundarios}
+            erro={erros.cnaes_secundarios}
+            placeholder="Selecionar CNAEs secundários…"
+          />
         </div>
       ),
     },

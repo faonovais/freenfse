@@ -269,6 +269,7 @@ function FormPessoa({ pessoa, opcoesDePerfil, aoSalvar, aoCancelar }) {
         <BotaoAjuda rotulo="perfis">A mesma pessoa pode ser cliente e fornecedor ao mesmo tempo.</BotaoAjuda>
         <SelectMultiBusca
           rotulo="Perfis"
+          ocultarRotulo
           placeholder="Nenhum perfil"
           opcoes={opcoesDePerfil}
           valores={f.perfis}

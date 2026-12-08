@@ -134,6 +134,7 @@ function FormVinculo({ vinculo, usuariosLista, empresasLista, regras, aoSalvar, 
         </span>
         <SelectMultiBusca
           rotulo="Permissões extras"
+          ocultarRotulo
           placeholder="Nenhuma"
           opcoes={opcoesDePermissoes(catalogoExtras)}
           valores={extras}
@@ -150,6 +151,7 @@ function FormVinculo({ vinculo, usuariosLista, empresasLista, regras, aoSalvar, 
         </span>
         <SelectMultiBusca
           rotulo="Permissões removidas"
+          ocultarRotulo
           placeholder="Nenhuma"
           opcoes={opcoesDePermissoes(catalogoRemocao)}
           valores={removidas}

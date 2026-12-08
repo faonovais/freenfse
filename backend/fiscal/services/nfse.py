@@ -477,12 +477,19 @@ def preparar(dados, *, hoje=None):
     for codigo in (prestacao_nota, prestacao_modelo):
         if codigo and (erro := local_prestacao.erro_do_codigo(codigo)):
             erros["codigo_municipio_prestacao"] = erro
+    discriminacao = dados.get("discriminacao_servico")
+    if discriminacao is not None:
+        discriminacao = str(discriminacao).strip()
+        if not discriminacao:
+            erros["discriminacao_servico"] = "Informe a discriminação do serviço."
     if erros:
         raise ErroDeNota(erros)
 
     entrada = dados.get("valores") or {}
     valores = {campo: entrada.get(campo) for campo in CAMPOS_DE_VALORES}
     copia_servico = snapshot_servico(servico)
+    if discriminacao:
+        copia_servico["descricao"] = discriminacao
     try:
         totais = calculo.calcular(valores, copia_servico)
     except calculo.ErroDeValores as erro:

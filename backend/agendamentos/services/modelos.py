@@ -81,12 +81,17 @@ def dados_do_rascunho(modelo, *, data_execucao):
         complementos.get("informacoes_complementares", ""),
         _valores_do_texto(competencia, data_execucao),
     ).strip()
+    discriminacao = modelos_texto.renderizar(
+        complementos.get("discriminacao_servico", ""),
+        _valores_do_texto(competencia, data_execucao),
+    ).strip()
     return {
         "tomador": modelo.tomador_id,
         "servico": servico.pk,
         "competencia": competencia,
         "valores": dict(modelo.valores or {}),
         "informacoes_complementares": texto,
+        **({"discriminacao_servico": discriminacao} if discriminacao else {}),
         "percentual_total_tributos_simples": complementos.get("percentual_total_tributos_simples"),
         # IBS/CBS: o que ESTE modelo define (vazio = herda da empresa na hora de gerar; ADR 0007).
         # Não vai em `ibs_cbs` (que é o ajuste da nota): o rascunho guarda de onde cada valor veio.
@@ -108,13 +113,13 @@ def validar_modelo(modelo, *, hoje, com_geracao=True):
     erros = {}
     if not (modelo.nome or "").strip():
         erros["nome"] = "Dê um nome ao modelo."
-    texto = (modelo.complementos or {}).get("informacoes_complementares", "")
-    if len(texto) > TAMANHO_MAXIMO_DO_TEXTO:
-        erros["informacoes_complementares"] = (
-            f"O texto passa de {TAMANHO_MAXIMO_DO_TEXTO} caracteres."
-        )
-    elif problemas := problemas_do_texto(texto):
-        erros["informacoes_complementares"] = " ".join(problemas)
+    complementos = modelo.complementos or {}
+    for campo in ("informacoes_complementares", "discriminacao_servico"):
+        texto = complementos.get(campo, "")
+        if len(texto) > TAMANHO_MAXIMO_DO_TEXTO:
+            erros[campo] = f"O texto passa de {TAMANHO_MAXIMO_DO_TEXTO} caracteres."
+        elif problemas := problemas_do_texto(texto):
+            erros[campo] = " ".join(problemas)
     for campo, mensagem in envio_email.validar_modelos(
         modelo.email_assunto_modelo, modelo.email_corpo_modelo
     ).items():

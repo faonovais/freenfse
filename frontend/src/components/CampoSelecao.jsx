@@ -6,7 +6,14 @@ export default function CampoSelecao({ rotulo, opcoes, erro, dica, vazio, ...pro
   const idMensagem = `${id}-mensagem`
   return (
     <div className="text-sm">
-      <label htmlFor={id}>{rotulo}</label>
+      <div>
+        <label htmlFor={id}>{rotulo}</label>
+        {propriedades.required && (
+          <span aria-hidden="true" className="ml-0.5 text-estado-erro">
+            *
+          </span>
+        )}
+      </div>
       <select
         id={id}
         className="campo mt-1"

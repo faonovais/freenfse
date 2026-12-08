@@ -23,14 +23,23 @@ describe('PainelColapsavel', () => {
     expect(screen.queryByText('conteúdo')).not.toBeVisible()
   })
 
-  it('pode começar recolhido', () => {
-    render(
+  it('pode começar recolhido e abre quando forcarAberto muda para true', () => {
+    const { rerender } = render(
       <PainelColapsavel titulo="Detalhes" abertoInicial={false}>
         <p>conteúdo</p>
       </PainelColapsavel>,
     )
 
     expect(screen.queryByText('conteúdo')).not.toBeVisible()
+
+    rerender(
+      <PainelColapsavel titulo="Detalhes" abertoInicial={false} forcarAberto>
+        <p>conteúdo</p>
+      </PainelColapsavel>,
+    )
+
+    expect(screen.getByText('conteúdo')).toBeVisible()
+    expect(screen.getByRole('button', { name: /Detalhes/ })).toHaveAttribute('aria-expanded', 'true')
   })
 })
 

@@ -89,10 +89,21 @@ export default function SeletorMunicipio({
       ? `IBGE ${codigoDesabilitado}`
       : '—'
 
+  const rotuloComAsterisco = (
+    <div>
+      <label htmlFor={id}>{rotulo}</label>
+      {obrigatorio && (
+        <span aria-hidden="true" className="ml-0.5 text-estado-erro">
+          *
+        </span>
+      )}
+    </div>
+  )
+
   if (desabilitado) {
     return (
       <div className="text-sm">
-        <label htmlFor={id}>{rotulo}</label>
+        {rotuloComAsterisco}
         <input
           id={id}
           type="text"
@@ -113,7 +124,7 @@ export default function SeletorMunicipio({
 
   return (
     <div className="relative text-sm">
-      <label htmlFor={id}>{rotulo}</label>
+      {rotuloComAsterisco}
       <input
         id={id}
         role="combobox"

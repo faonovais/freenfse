@@ -18,11 +18,17 @@ export default function SelectMultiBusca({
   rotulo,
   placeholder = 'Selecione…',
   vazio = 'Nenhum resultado',
+  ocultarRotulo = false,
+  obrigatorio = false,
+  erro,
+  dica,
 }) {
   const [aberto, setAberto] = useState(false)
   const [busca, setBusca] = useState('')
   const [indice, setIndice] = useState(0)
+  const id = useId()
   const idLista = useId()
+  const idMensagem = `${id}-mensagem`
   const raizRef = useRef(null)
 
   const marcadas = opcoes.filter((opcao) => valores.includes(opcao.valor))
@@ -60,42 +66,57 @@ export default function SelectMultiBusca({
   }
 
   return (
-    <div ref={raizRef} className="relative">
-      <div className="campo flex flex-wrap items-center gap-1">
-        {marcadas.map((opcao) => (
-          <span
-            key={opcao.valor}
-            className="inline-flex items-center gap-1 rounded border border-gray-200 px-2 py-0.5 text-xs dark:border-gray-800"
-          >
-            {opcao.rotulo}
-            <button
-              type="button"
-              aria-label={`Remover ${opcao.rotulo}`}
-              className="hover:text-estado-erro"
-              onClick={() => alternar(opcao.valor)}
+    <div className="text-sm">
+      {rotulo && !ocultarRotulo && (
+        <div>
+          <label htmlFor={id}>{rotulo}</label>
+          {obrigatorio && (
+            <span aria-hidden="true" className="ml-0.5 text-estado-erro">
+              *
+            </span>
+          )}
+        </div>
+      )}
+      <div ref={raizRef} className={`relative ${rotulo && !ocultarRotulo ? 'mt-1' : ''}`}>
+        <div className="campo flex flex-wrap items-center gap-1">
+          {marcadas.map((opcao) => (
+            <span
+              key={opcao.valor}
+              className="inline-flex items-center gap-1 rounded border border-gray-200 px-2 py-0.5 text-xs dark:border-gray-800"
             >
-              ×
-            </button>
-          </span>
-        ))}
-        <button
-          type="button"
-          role="combobox"
-          aria-label={rotulo}
-          aria-haspopup="listbox"
-          aria-expanded={aberto}
-          aria-controls={aberto ? idLista : undefined}
-          className="min-w-24 flex-1 text-left text-gray-600 dark:text-gray-400"
-          onClick={() => {
-            setBusca('')
-            setIndice(0)
-            setAberto((atual) => !atual)
-          }}
-        >
-          {marcadas.length === 0 ? placeholder : 'Adicionar…'}
-        </button>
-      </div>
-      {aberto && (
+              {opcao.rotulo}
+              <button
+                type="button"
+                aria-label={`Remover ${opcao.rotulo}`}
+                className="hover:text-estado-erro"
+                onClick={() => alternar(opcao.valor)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <button
+            id={id}
+            type="button"
+            role="combobox"
+            aria-label={rotulo}
+            aria-haspopup="listbox"
+            aria-expanded={aberto}
+            aria-controls={aberto ? idLista : undefined}
+            aria-required={obrigatorio || undefined}
+            aria-invalid={erro ? 'true' : undefined}
+            aria-describedby={erro || dica ? idMensagem : undefined}
+            className="min-w-24 flex-1 text-left text-gray-600 dark:text-gray-400"
+            onClick={() => {
+              setBusca('')
+              setIndice(0)
+              setAberto((atual) => !atual)
+            }}
+          >
+            {marcadas.length === 0 ? placeholder : 'Adicionar…'}
+          </button>
+        </div>
+        {aberto && (
         <div className="absolute z-40 mt-1 w-full rounded border border-gray-200 bg-white shadow dark:border-gray-800 dark:bg-gray-900">
           <input
             autoFocus
@@ -138,6 +159,12 @@ export default function SelectMultiBusca({
             ))}
           </ul>
         </div>
+      )}
+      </div>
+      {(erro || dica) && (
+        <p id={idMensagem} className={`mt-1 text-xs ${erro ? 'text-estado-erro' : 'text-gray-600 dark:text-gray-400'}`}>
+          {erro || dica}
+        </p>
       )}
     </div>
   )

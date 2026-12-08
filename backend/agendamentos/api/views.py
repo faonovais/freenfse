@@ -120,6 +120,7 @@ class ModeloViewSet(viewsets.GenericViewSet):
                 "totais": None if sem_valor else preparo.totais,
                 "avisos": preparo.avisos,
                 "informacoes_complementares": preparo.complementos["informacoes_complementares"],
+                "discriminacao_servico": preparo.servico.get("descricao", ""),
                 # O IBS/CBS como iria na DPS, com a origem de cada campo (nota, modelo ou empresa).
                 "ibs_cbs": preparo.ibs_cbs_dps,
                 # O município da prestação (cLocPrestacao) e de onde ele veio.
