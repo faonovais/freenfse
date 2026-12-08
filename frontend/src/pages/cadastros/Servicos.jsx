@@ -146,14 +146,19 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
   return (
     <form
       onSubmit={salvar}
-      aria-label={novo ? 'Novo serviço' : 'Editar serviço'}
+      aria-label={novo ? 'Nova linha de serviço' : 'Editar linha de serviço'}
       className="mt-4 space-y-4 rounded border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
     >
-      <h2 className="text-lg text-gray-900 dark:text-gray-100">{novo ? 'Novo serviço' : 'Editar serviço'}</h2>
+      <h2 className="text-lg text-gray-900 dark:text-gray-100">{novo ? 'Nova linha de serviço' : 'Editar linha de serviço'}</h2>
 
       <Campo rotulo="Nome (uso interno)" required value={f.nome} onChange={mudar('nome')} erro={erros.nome} />
       <div className="text-sm">
-        <label htmlFor="servico-descricao">Descrição que sai na nota</label>
+        <div>
+          <label htmlFor="servico-descricao">Descrição que sai na nota</label>
+          <span aria-hidden="true" className="ml-0.5 text-estado-erro">
+            *
+          </span>
+        </div>
         <textarea
           id="servico-descricao"
           className="campo mt-1"
@@ -358,7 +363,7 @@ function FormServico({ servico, aoSalvar, aoCancelar }) {
       <Aviso tipo="erro">{erroGeral && Object.keys(erros).length === 0 ? erroGeral : ''}</Aviso>
       <div className="flex gap-2">
         <button type="submit" className="botao" disabled={salvando}>
-          {novo ? 'Cadastrar serviço' : 'Salvar'}
+          {novo ? 'Cadastrar linha de serviço' : 'Salvar'}
         </button>
         <button type="button" className="botao-leve" onClick={aoCancelar}>
           Cancelar
@@ -450,15 +455,15 @@ export default function Servicos() {
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl text-gray-900 dark:text-gray-100">Serviços</h1>
+        <h1 className="text-2xl text-gray-900 dark:text-gray-100">Linhas de serviço</h1>
         {podeEditar && (
           <button type="button" className="botao" onClick={() => setEdicao('novo')}>
-            Novo serviço
+            Nova linha de serviço
           </button>
         )}
       </div>
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-        Serviços prestados por <strong>{empresaAtiva?.razao_social}</strong>, com a classificação tributária e o período
+        Linhas de serviço prestadas por <strong>{empresaAtiva?.razao_social}</strong>, com a classificação tributária e o período
         em que cada versão vale.
       </p>
 
@@ -493,7 +498,7 @@ export default function Servicos() {
 
       <div className="mt-4 overflow-x-auto rounded border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <table className="w-full text-left text-sm">
-          <caption className="sr-only">Serviços cadastrados</caption>
+          <caption className="sr-only">Linhas de serviço cadastradas</caption>
           <thead className="border-b border-gray-200 dark:border-gray-800">
             <tr>
               <CabecalhoColuna rotulo="Nome" coluna="nome" ordenacao={ordenacao} aoOrdenar={ordenarPor} />
@@ -512,7 +517,7 @@ export default function Servicos() {
             )}
             {!carregando && itens.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-4 text-gray-600 dark:text-gray-400">Nenhum serviço encontrado.</td>
+                <td colSpan={6} className="px-3 py-4 text-gray-600 dark:text-gray-400">Nenhuma linha de serviço encontrada.</td>
               </tr>
             )}
             {itensOrdenados.map((servico) => (

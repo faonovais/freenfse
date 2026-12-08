@@ -176,6 +176,7 @@ class EntradaDeNota(serializers.Serializer):
     servico = serializers.IntegerField()
     competencia = serializers.DateField()
     valores = serializers.DictField()
+    discriminacao_servico = serializers.CharField(required=False, allow_blank=True, max_length=2000)
     informacoes_complementares = serializers.CharField(
         required=False, allow_blank=True, max_length=2000
     )

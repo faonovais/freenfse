@@ -377,12 +377,12 @@ export default function ModeloForm() {
                 </div>
                 <div>
                   <SelectBusca
-                    rotulo="Serviço"
+                    rotulo="Linha de serviço"
                     obrigatorio={f.ativo}
                     opcoes={opcoesServicos}
                     valor={f.servico}
                     aoMudar={alterarCampo('servico')}
-                    vazio="Nenhum serviço encontrado"
+                    vazio="Nenhuma linha de serviço encontrada"
                   />
                   <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
                     A cada rascunho vale a versão do serviço vigente na competência, com o mesmo código de tributação.

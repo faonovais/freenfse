@@ -545,3 +545,39 @@ def test_criar_nota_com_modelo_registra_origem_heranca_e_recusa_invalido(
 
     assert emissor.post(NOTAS, {**corpo, "modelo": inativo.pk}).status_code == 400
     assert emissor.post(NOTAS, {**corpo, "modelo": 999999}).status_code == 400
+
+
+def test_discriminacao_servico_sobrescreve_snapshot_sem_alterar_cadastro(emissor, empresa_a):
+    from cadastros.models import Servico
+
+    corpo = _corpo(empresa_a)
+    with schema_context(empresa_a.schema_name):
+        servico_id = corpo["servico"]
+        descricao_original = Servico.objects.get(pk=servico_id).descricao
+
+    invalida = emissor.post(f"{NOTAS}previa/", {**corpo, "discriminacao_servico": "   "})
+    assert invalida.status_code == 400 and "discriminacao_servico" in invalida.json()
+
+    previa = emissor.post(
+        f"{NOTAS}previa/",
+        {**corpo, "discriminacao_servico": "Consultoria personalizada de outubro"},
+    )
+    assert previa.status_code == 200
+    assert previa.json()["servico"]["descricao"] == "Consultoria personalizada de outubro"
+
+    criada = emissor.post(
+        NOTAS, {**corpo, "discriminacao_servico": "Consultoria personalizada de outubro"}
+    )
+    assert criada.status_code == 201
+    nota_id = criada.json()["id"]
+    assert criada.json()["servico"]["descricao"] == "Consultoria personalizada de outubro"
+
+    editada = emissor.patch(
+        f"{NOTAS}{nota_id}/",
+        {**corpo, "discriminacao_servico": "Discriminação atualizada no rascunho"},
+    )
+    assert editada.status_code == 200
+    assert editada.json()["servico"]["descricao"] == "Discriminação atualizada no rascunho"
+
+    with schema_context(empresa_a.schema_name):
+        assert Servico.objects.get(pk=servico_id).descricao == descricao_original

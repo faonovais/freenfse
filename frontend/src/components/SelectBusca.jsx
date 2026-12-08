@@ -107,7 +107,7 @@ export default function SelectBusca({
             aria-describedby={erro || dica ? idMensagem : undefined}
             disabled={desabilitado}
             onClick={() => (aberto ? setAberto(false) : abrir())}
-            className="campo flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden text-left disabled:opacity-50"
+            className="campo flex min-h-10 min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden text-left disabled:opacity-50"
           >
             <span className={`min-w-0 flex-1 truncate ${selecionada ? '' : 'text-gray-600 dark:text-gray-400'}`}>
               {selecionada ? selecionada.rotulo : placeholder}

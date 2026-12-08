@@ -51,7 +51,7 @@ describe('Serviços', () => {
   it('lista os serviços com código, ISS e a vigência em formato brasileiro', async () => {
     abrir()
 
-    const tabela = await screen.findByRole('table', { name: 'Serviços cadastrados' })
+    const tabela = await screen.findByRole('table', { name: 'Linhas de serviço cadastradas' })
     expect(await within(tabela).findByText('Consultoria agrícola')).toBeInTheDocument()
     expect(within(tabela).getByText('170101')).toBeInTheDocument()
     expect(within(tabela).getByText('municipal 001')).toBeInTheDocument()
@@ -61,7 +61,7 @@ describe('Serviços', () => {
 
   it('cadastra um serviço: preenche e trava os 5 códigos fiscais pelo serviço oficial selecionado', async () => {
     const { chamadas } = abrir({ [`POST ${SERVICOS}`]: { status: 201, dados: CONSULTORIA } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Novo serviço' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nova linha de serviço' }))
 
     await screen.findByRole('option', { name: /170101 · NBS 106084000/ })
     digitar('Nome (uso interno)', 'Assessoria')
@@ -83,7 +83,7 @@ describe('Serviços', () => {
 
     digitar('Alíquota do ISS (%)', '2.5')
     digitar('Início da vigência', '2026-07-01')
-    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar serviço' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar linha de serviço' }))
 
     await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
     expect(chamadas.find((c) => c.metodo === 'POST').corpo).toMatchObject({
@@ -110,14 +110,14 @@ describe('Serviços', () => {
         dados: { vigencia_inicio: ['A vigência se sobrepõe à versão de 01/01/2026 até aberta deste serviço.'] },
       },
     })
-    fireEvent.click(await screen.findByRole('button', { name: 'Novo serviço' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nova linha de serviço' }))
     await screen.findByRole('option', { name: /170101 · NBS 106084000/ })
     digitar('Nome (uso interno)', 'Assessoria')
     digitar('Descrição que sai na nota', 'Assessoria técnica.')
     digitar('Serviço oficial vinculado', '9')
     digitar('Início da vigência', '2026-03-01')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar serviço' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar linha de serviço' }))
 
     expect(await screen.findByText(/se sobrepõe à versão de 01\/01\/2026/)).toBeInTheDocument()
     expect(screen.getByLabelText('Início da vigência')).toHaveAttribute('aria-invalid', 'true')
@@ -125,7 +125,7 @@ describe('Serviços', () => {
 
   it('os campos fiscais têm ajuda explicando o que preencher', async () => {
     abrir()
-    fireEvent.click(await screen.findByRole('button', { name: 'Novo serviço' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nova linha de serviço' }))
 
     for (const tema of ['classificação do serviço', 'IBS e CBS', 'ISS e retenções', 'vigência']) {
       expect(screen.getByRole('button', { name: `Ajuda: ${tema}` })).toBeInTheDocument()
@@ -138,7 +138,7 @@ describe('Serviços', () => {
     const { chamadas } = abrir({ [`PATCH ${SERVICOS}3/`]: { status: 200, dados: CONSULTORIA } })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Editar Consultoria agrícola de 01/01/2026' }))
-    const formulario = screen.getByRole('form', { name: 'Editar serviço' })
+    const formulario = screen.getByRole('form', { name: 'Editar linha de serviço' })
     expect(within(formulario).getByLabelText('Nome (uso interno)')).toHaveValue('Consultoria agrícola')
     expect(within(formulario).getByLabelText('Fim da vigência')).toHaveValue('2026-06-30')
     digitar('Fim da vigência', '2026-05-31')
@@ -162,14 +162,14 @@ describe('Serviços', () => {
 
     it('o serviço herda o indicador da operação (cIndOp) do serviço oficial e o envia no corpo', async () => {
       const { chamadas } = abrir({ [`POST ${SERVICOS}`]: { status: 201, dados: CONSULTORIA } })
-      fireEvent.click(await screen.findByRole('button', { name: 'Novo serviço' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Nova linha de serviço' }))
       await screen.findByRole('option', { name: /170101 · NBS 106084000/ })
 
       digitar('Nome (uso interno)', 'Análise')
       digitar('Descrição que sai na nota', 'Análise de sistemas.')
       digitar('Serviço oficial vinculado', '9')
       digitar('Início da vigência', '2026-07-01')
-      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar serviço' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar linha de serviço' }))
 
       await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
       expect(chamadas.find((c) => c.metodo === 'POST').corpo).toMatchObject({ codigo_indicador_operacao: '100301' })
@@ -177,7 +177,7 @@ describe('Serviços', () => {
 
     it('mostra a sugestão do Anexo VIII e a situação da classificação do serviço selecionado', async () => {
       const { chamadas } = abrir({ [`GET ${REFERENCIAS}`]: { status: 200, dados: SUGESTAO } })
-      fireEvent.click(await screen.findByRole('button', { name: 'Novo serviço' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Nova linha de serviço' }))
       await screen.findByRole('option', { name: /170101 · NBS 106084000/ })
       digitar('Serviço oficial vinculado', '9')
 
@@ -198,7 +198,7 @@ describe('Serviços', () => {
           dados: { indop: { encontrado: true, sugestao: null, opcoes: ['050101', '050102', '100301'], item: '01.07', locais: {}, classes_possiveis: [] }, classificacao: null },
         },
       })
-      fireEvent.click(await screen.findByRole('button', { name: 'Novo serviço' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Nova linha de serviço' }))
 
       fireEvent.click(screen.getByRole('button', { name: 'Ver sugestão do indicador e situação da classificação' }))
 
@@ -215,7 +215,7 @@ describe('Serviços', () => {
           dados: { indop: null, classificacao: { codigo: '999999', consta: false, vigente: false, mensagem: 'A classificação 999999 não consta da tabela oficial da calculadora.' } },
         },
       })
-      fireEvent.click(await screen.findByRole('button', { name: 'Novo serviço' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Nova linha de serviço' }))
 
       fireEvent.click(screen.getByRole('button', { name: 'Ver sugestão do indicador e situação da classificação' }))
 
@@ -226,14 +226,14 @@ describe('Serviços', () => {
       abrir({
         [`POST ${SERVICOS}`]: { status: 400, dados: { codigo_indicador_operacao: ['Para o código 99.03 o indicador deve ser do grupo 02XXXX. Regra E0902 da Sefin.'] } },
       })
-      fireEvent.click(await screen.findByRole('button', { name: 'Novo serviço' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Nova linha de serviço' }))
       await screen.findByRole('option', { name: /170101 · NBS 106084000/ })
       digitar('Nome (uso interno)', 'Locação')
       digitar('Descrição que sai na nota', 'Locação de imóvel.')
       digitar('Serviço oficial vinculado', '9')
       digitar('Início da vigência', '2026-07-01')
 
-      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar serviço' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar linha de serviço' }))
 
       expect(await screen.findByText(/Regra E0902 da Sefin/)).toBeInTheDocument()
     })
@@ -289,7 +289,7 @@ describe('Serviços', () => {
     abrir({}, [EMPRESA_SO_CONSULTA])
     await screen.findByText('Consultoria agrícola')
 
-    expect(screen.queryByRole('button', { name: 'Novo serviço' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nova linha de serviço' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument()
   })
 })

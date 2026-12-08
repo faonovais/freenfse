@@ -222,7 +222,7 @@ describe('Formulário do modelo', () => {
 
     fireEvent.change(await screen.findByLabelText('Nome do modelo'), { target: { value: 'Mensalidade' } })
     await escolher('Tomador', 'TOMADOR FICTICIO')
-    await escolher('Serviço', 'Consultoria')
+    await escolher('Linha de serviço', 'Consultoria')
     fireEvent.change(screen.getByLabelText('Valor do serviço (R$)'), { target: { value: '1500.00' } })
     fireEvent.click(screen.getByRole('button', { name: /Texto complementar e e-mail/ }))
     fireEvent.change(screen.getByLabelText('Informações complementares na nota'), { target: { value: 'Mês {competencia}' } })
@@ -255,7 +255,7 @@ describe('Formulário do modelo', () => {
     fireEvent.change(screen.getByLabelText('Discriminação do serviço'), { target: { value: 'Assessoria ' } })
     fireEvent.click(within(screen.getByRole('list', { name: 'Variáveis da discriminação do serviço' })).getByRole('button', { name: '{competencia}' }))
     await escolher('Tomador', 'TOMADOR FICTICIO')
-    await escolher('Serviço', 'Consultoria')
+    await escolher('Linha de serviço', 'Consultoria')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
 
     await waitFor(() => expect(corpoDe(chamadas, 'POST', `${B}/modelos/`)).toBeDefined())
@@ -270,7 +270,7 @@ describe('Formulário do modelo', () => {
 
     fireEvent.change(await screen.findByLabelText('Nome do modelo'), { target: { value: 'Consultoria sob demanda' } })
     await escolher('Tomador', 'TOMADOR FICTICIO')
-    await escolher('Serviço', 'Consultoria')
+    await escolher('Linha de serviço', 'Consultoria')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
 
     expect(await screen.findByRole('heading', { name: 'Modelos de NFS-e' })).toBeInTheDocument()
@@ -671,7 +671,7 @@ describe('Formulário do modelo', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
       expect(await screen.findByText(/Selecionado:/)).toHaveTextContent('Palmas/TO')
 
-      fireEvent.click(screen.getByRole('combobox', { name: 'Serviço' }))
+      fireEvent.click(screen.getByRole('combobox', { name: 'Linha de serviço' }))
       fireEvent.mouseDown(await screen.findByRole('option', { name: /Serviço EP/ }))
 
       const campoTravado = screen.getByLabelText('Município da prestação')

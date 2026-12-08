@@ -238,7 +238,7 @@ export default function Layout() {
                 Pessoas
               </NavLink>
               <NavLink to="/cadastros/servicos" className={classeLink}>
-                Serviços
+                Linhas de serviço
               </NavLink>
             </>
           )}
