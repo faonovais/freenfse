@@ -482,23 +482,23 @@ def test_aprovacao_exige_nfse_emitir_e_lote_invalido_volta_400(
     assert emissor.post(f"{RASCUNHOS}aprovar/", {"ids": [1]}).status_code == 403
 
 
-def test_descartar_com_motivo_tira_o_rascunho_da_lista_e_das_notas(
+def test_descartar_sem_motivo_tira_o_rascunho_da_lista_e_das_notas(
     emissor, empresa_pronta, modelo_criado
 ):
-    (nfse_id,) = criar_rascunhos(empresa_pronta, modelo_criado["id"], 1)
+    (nfse_id, outro_id) = criar_rascunhos(empresa_pronta, modelo_criado["id"], 2)
 
-    sem_motivo = emissor.post(f"{RASCUNHOS}{nfse_id}/descartar/", {"motivo": ""})
-    descartado = emissor.post(f"{RASCUNHOS}{nfse_id}/descartar/", {"motivo": "Cliente cancelou"})
-    de_novo = emissor.post(f"{RASCUNHOS}{nfse_id}/descartar/", {"motivo": "Cliente cancelou"})
+    sem_motivo = emissor.post(f"{RASCUNHOS}{nfse_id}/descartar/", {})
+    descartado = emissor.post(f"{RASCUNHOS}{outro_id}/descartar/", {"motivo": "Cliente cancelou"})
+    de_novo = emissor.post(f"{RASCUNHOS}{nfse_id}/descartar/", {})
 
-    assert sem_motivo.status_code == 400 and "motivo" in sem_motivo.json()
+    assert sem_motivo.status_code == 200 and sem_motivo.json()["situacao"] == "descartada"
     assert descartado.status_code == 200 and descartado.json()["situacao"] == "descartada"
     assert de_novo.status_code == 404  # já não é rascunho
     assert emissor.get(RASCUNHOS).json()["total"] == 0
     notas = emissor.get("/api/fiscal/notas/").json()["results"]
     assert nfse_id not in [n["id"] for n in notas]  # sai da lista padrão de notas
     descartadas = emissor.get("/api/fiscal/notas/", situacao="descartada").json()["results"]
-    assert [n["id"] for n in descartadas] == [nfse_id]
+    assert {n["id"] for n in descartadas} == {nfse_id, outro_id}
     detalhe = emissor.get(f"/api/fiscal/notas/{nfse_id}/").json()
     assert detalhe["situacao"] == "descartada" and not any(detalhe["acoes"].values())
 

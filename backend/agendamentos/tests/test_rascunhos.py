@@ -129,11 +129,12 @@ def test_repetidos_no_lote_sao_aprovados_uma_vez(empresa_pronta, modelo, emissor
 # -- descarte ------------------------------------------------------------------------------
 
 
-def test_descartar_exige_motivo_e_guarda_no_historico(empresa_pronta, modelo, emissor):
-    (nota, *_resto) = tres_rascunhos(modelo, emissor)
-    with pytest.raises(rascunhos.ErroDeRascunho) as sem_motivo:
-        rascunhos.descartar(nota, motivo="  ", usuario=emissor, empresa=empresa_pronta)
-    assert "motivo" in sem_motivo.value.erros
+def test_descartar_aceita_sem_motivo_e_guarda_no_historico(empresa_pronta, modelo, emissor):
+    (sem_motivo, nota, *_resto) = tres_rascunhos(modelo, emissor)
+    rascunhos.descartar(sem_motivo, motivo="  ", usuario=emissor, empresa=empresa_pronta)
+    sem_motivo.refresh_from_db()
+    assert sem_motivo.situacao == S.DESCARTADA
+    assert sem_motivo.transicoes.get().motivo == "Descartado: Descartado pelo usuário"
 
     rascunhos.descartar(
         nota, motivo="Contrato encerrado em outubro", usuario=emissor, empresa=empresa_pronta

@@ -1022,6 +1022,64 @@ describe('Detalhe da nota', () => {
     expect(within(historico).getByText(/Enviando à Sefin → Autorizada/)).toBeInTheDocument()
   })
 
+  it('rascunho permite descartar diretamente após confirmação sem exigir justificativa', async () => {
+    const { chamadas } = abrir('/fiscal/notas/9', {
+      [`GET ${NOTAS}9/`]: detalhe({
+        situacao: 'rascunho',
+        numero_nfse: '',
+        numero_dps: null,
+        chave: null,
+        acoes: { ...AUTORIZADA.acoes, editar: true, emitir: true, descartar: true, cancelar: false, substituir: false, baixar_xml: false, danfse: false, danfse_rascunho: true },
+      }),
+      'POST /api/agendamentos/rascunhos/9/descartar/': { status: 200, dados: { id: 9, situacao: 'descartada' } },
+      [`GET ${NOTAS}`]: { status: 200, dados: { count: 0, results: [] } },
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Descartar rascunho' }))
+    const modal = await screen.findByRole('dialog', { name: 'Descartar este rascunho?' })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Descartar rascunho' }))
+
+    await waitFor(() =>
+      expect(chamadas.find((c) => c.caminho === '/api/agendamentos/rascunhos/9/descartar/')?.corpo).toEqual({}),
+    )
+    expect(await screen.findByRole('heading', { name: 'Notas fiscais (NFS-e)' })).toBeInTheDocument()
+  })
+
+  it('ao editar rascunho com alterações não salvas, Descartar rascunho confirma e sai sem perguntar sobre alterações', async () => {
+    const { chamadas } = abrir('/fiscal/notas/9/editar', {
+      'GET /api/cadastros/pessoas/': {
+        status: 200,
+        dados: { count: 1, results: [{ id: 4, nome: 'TOMADOR FICTICIO LTDA', documento_formatado: '11.222.333/0002-81' }] },
+      },
+      'GET /api/cadastros/servicos/': {
+        status: 200,
+        dados: [{ id: 3, nome: 'Consultoria', descricao: 'Consultoria.', codigo_tributacao_nacional: '170101', aliquota_iss: '2.00', iss_retido: false, cst_ibs_cbs: '' }],
+      },
+      [`GET ${NOTAS}9/`]: detalhe({
+        situacao: 'rascunho',
+        numero_nfse: '',
+        numero_dps: null,
+        chave: null,
+        acoes: { ...AUTORIZADA.acoes, editar: true, emitir: true, descartar: true, cancelar: false, substituir: false, baixar_xml: false, danfse: false, danfse_rascunho: true },
+      }),
+      'POST /api/agendamentos/rascunhos/9/descartar/': { status: 200, dados: { id: 9, situacao: 'descartada' } },
+      [`GET ${NOTAS}`]: { status: 200, dados: { count: 0, results: [] } },
+    })
+
+    const discriminacao = await screen.findByLabelText('Discriminação do serviço')
+    fireEvent.change(discriminacao, { target: { value: 'Texto alterado sem salvar' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar rascunho' }))
+
+    const modal = await screen.findByRole('dialog', { name: 'Descartar este rascunho?' })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Descartar rascunho' }))
+
+    await waitFor(() =>
+      expect(chamadas.find((c) => c.caminho === '/api/agendamentos/rascunhos/9/descartar/')?.corpo).toEqual({}),
+    )
+    expect(screen.queryByRole('dialog', { name: 'Sair sem salvar?' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Notas fiscais (NFS-e)' })).toBeInTheDocument()
+  })
+
   it('rascunho permite visualizar o DANFSe (rascunho) em PDF', async () => {
     const abrirJanela = vi.spyOn(window, 'open').mockImplementation(() => ({}))
     const criarUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:rascunho-danfse')

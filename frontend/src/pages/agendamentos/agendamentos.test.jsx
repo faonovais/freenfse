@@ -1047,15 +1047,14 @@ describe('Rascunhos', () => {
     expect(screen.getByRole('button', { name: 'Aprovar selecionados (1)' })).toBeEnabled()
   })
 
-  it('descarta com motivo: o servidor exige o motivo e depois a lista é atualizada', async () => {
+  it('descarta após confirmar no diálogo, sem exigir justificativa', async () => {
     let descartado = false
     const { chamadas } = abrir('/agendamentos/rascunhos', {
       [`GET ${B}/rascunhos/`]: () => ({
         status: 200,
         dados: descartado ? { total: 2, itens: ITENS.itens.slice(1) } : ITENS,
       }),
-      [`POST ${B}/rascunhos/40/descartar/`]: (chamada) => {
-        if (!chamada.corpo.motivo.trim()) return { status: 400, dados: { motivo: 'Explique por que o rascunho será descartado.' } }
+      [`POST ${B}/rascunhos/40/descartar/`]: () => {
         descartado = true
         return { status: 200, dados: { id: 40, situacao: 'descartada' } }
       },
@@ -1063,14 +1062,15 @@ describe('Rascunhos', () => {
 
     const linha = (await screen.findAllByRole('listitem'))[0]
     fireEvent.click(within(linha).getByRole('button', { name: 'Descartar' }))
-    const formulario = await screen.findByRole('form', { name: 'Descartar rascunho' })
-    fireEvent.click(within(formulario).getByRole('button', { name: 'Descartar rascunho' }))
-    expect(await within(formulario).findByText('Explique por que o rascunho será descartado.')).toBeInTheDocument()
-    fireEvent.change(within(formulario).getByLabelText('Por que este rascunho será descartado?'), { target: { value: 'Contrato encerrado' } })
-    fireEvent.click(within(formulario).getByRole('button', { name: 'Descartar rascunho' }))
+    const modal = await screen.findByRole('dialog', { name: 'Descartar este rascunho?' })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Voltar' }))
+    expect(chamadas.some((c) => c.caminho === `${B}/rascunhos/40/descartar/`)).toBe(false)
+
+    fireEvent.click(within((await screen.findAllByRole('listitem'))[0]).getByRole('button', { name: 'Descartar' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Descartar este rascunho?' })).getByRole('button', { name: 'Descartar rascunho' }))
 
     await waitFor(() => expect(screen.queryByText('TOMADOR UM')).not.toBeInTheDocument())
-    expect(chamadas.filter((c) => c.caminho === `${B}/rascunhos/40/descartar/`).at(-1).corpo).toEqual({ motivo: 'Contrato encerrado' })
+    expect(chamadas.find((c) => c.caminho === `${B}/rascunhos/40/descartar/`).corpo).toEqual({})
   })
 
   it('sem nfse.emitir, vê os rascunhos mas não aprova, edita nem descarta', async () => {

@@ -42,8 +42,8 @@ export const execucoes = {
 export const rascunhos = {
   listar: (filtros) => http(`${BASE}/rascunhos/${consulta(filtros)}`),
   aprovar: (ids) => http(`${BASE}/rascunhos/aprovar/`, { metodo: 'POST', corpo: { ids } }),
-  descartar: (id, motivo) =>
-    http(`${BASE}/rascunhos/${id}/descartar/`, { metodo: 'POST', corpo: { motivo } }),
+  descartar: (id, motivo = '') =>
+    http(`${BASE}/rascunhos/${id}/descartar/`, { metodo: 'POST', corpo: motivo ? { motivo } : {} }),
   /** Situação atual das notas (para acompanhar o lote aprovado). */
   situacao: (ids) => http(`${BASE}/rascunhos/situacao/${consulta({ ids: ids.join(',') })}`),
 }

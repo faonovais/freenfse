@@ -581,3 +581,27 @@ def test_discriminacao_servico_sobrescreve_snapshot_sem_alterar_cadastro(emissor
 
     with schema_context(empresa_a.schema_name):
         assert Servico.objects.get(pk=servico_id).descricao == descricao_original
+
+
+def test_acoes_descartar_no_detalhe_da_nota(api_de, empresa_a, sefin, fila):
+    from rest_framework.test import APIClient
+
+    from cadastros.tests.conftest import Api
+    from core.models import Usuario, VinculoUsuarioEmpresa
+
+    _preparar(empresa_a)
+    emissor = api_de(empresa_a, Perfil.EMISSOR)
+    leitor = Usuario.objects.create_user(
+        email="leitor_descartar@exemplo.test", password="x" * 12, nome="L"
+    )
+    VinculoUsuarioEmpresa.objects.create(usuario=leitor, empresa=empresa_a, perfil=Perfil.CONSULTA)
+    cliente = APIClient()
+    cliente.force_login(leitor)
+    consulta = Api(cliente, empresa_a)
+
+    rascunho = emissor.post(NOTAS, _corpo(empresa_a)).json()
+    assert rascunho["acoes"]["descartar"] is True
+    assert consulta.get(f"{NOTAS}{rascunho['id']}/").json()["acoes"]["descartar"] is False
+
+    emitida = _emitir_pela_api(emissor, empresa_a, fila, rascunho["id"])
+    assert emitida["acoes"]["descartar"] is False

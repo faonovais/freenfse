@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { rascunhos } from '../../api/agendamentos.js'
 import { notas } from '../../api/fiscal.js'
 import Aviso from '../../components/Aviso.jsx'
 import Campo from '../../components/Campo.jsx'
@@ -271,6 +272,26 @@ export default function DetalheNota() {
     if (seguir) await executar(() => notas.emitir(nota.id))
   }
 
+  async function descartarRascunho() {
+    const seguir = await confirmar({
+      titulo: 'Descartar este rascunho?',
+      mensagem: 'O rascunho será descartado definitivamente e não poderá mais ser editado ou emitido.',
+      textoConfirmar: 'Descartar rascunho',
+      textoCancelar: 'Voltar',
+      variante: 'perigo',
+    })
+    if (!seguir) return
+    setOcupado(true)
+    setAviso('')
+    const resposta = await rascunhos.descartar(nota.id)
+    setOcupado(false)
+    if (!resposta.ok) {
+      setAviso(mensagemErro(resposta))
+      return
+    }
+    navegar('/fiscal/notas')
+  }
+
   async function baixarArquivo(buscar, nome, abrir = false) {
     setOcupado(true)
     const resposta = await buscar()
@@ -368,6 +389,11 @@ export default function DetalheNota() {
         {acoes.cancelar && (
           <button type="button" className="botao-perigo" disabled={ocupado} onClick={() => setPainel('cancelar')}>
             Cancelar nota
+          </button>
+        )}
+        {acoes.descartar && (
+          <button type="button" className="botao-perigo" disabled={ocupado} onClick={descartarRascunho}>
+            Descartar rascunho
           </button>
         )}
       </div>

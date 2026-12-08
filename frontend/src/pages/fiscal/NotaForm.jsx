@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { modelos as apiModelos } from '../../api/agendamentos.js'
+import { modelos as apiModelos, rascunhos } from '../../api/agendamentos.js'
 import { pessoas as apiPessoas, servicos as apiServicos } from '../../api/cadastros.js'
 import { notas } from '../../api/fiscal.js'
 import Aviso from '../../components/Aviso.jsx'
@@ -284,6 +284,7 @@ export default function NotaForm() {
   const [concluido, setConcluido] = useState(false)
   const [destino, setDestino] = useState(null)
   const [carregandoNota, setCarregandoNota] = useState(Boolean(id))
+  const [situacaoNota, setSituacaoNota] = useState(null)
   const servicoBaseDoModeloRef = useRef(null)
   const discriminacaoPendenteModeloRef = useRef(null)
   const aplicouModeloUrlRef = useRef(false)
@@ -396,6 +397,7 @@ export default function NotaForm() {
       if (!ativo) return
       if (r.ok) {
         const preenchido = formularioDe(r.dados)
+        setSituacaoNota(r.dados.situacao ?? null)
         setPadroesDoModelo(r.dados.complementos?.ibs_cbs_modelo ?? null)
         setMunicipioDoModelo(r.dados.complementos?.municipio_prestacao_modelo ?? '')
         setDestinatarioDoModelo(r.dados.complementos?.destinatario_modelo ?? null)
@@ -535,6 +537,28 @@ export default function NotaForm() {
       setConcluido(true)
       setDestino(`/fiscal/notas/${notaId}`)
     }
+  }
+
+  async function descartarRascunho() {
+    const seguir = await confirmar({
+      titulo: 'Descartar este rascunho?',
+      mensagem: 'O rascunho será descartado definitivamente e não poderá mais ser editado ou emitido.',
+      textoConfirmar: 'Descartar rascunho',
+      textoCancelar: 'Voltar',
+      variante: 'perigo',
+    })
+    if (!seguir) return
+    setOcupado(true)
+    setErros({})
+    setErroGeral('')
+    const resposta = await rascunhos.descartar(id)
+    setOcupado(false)
+    if (!resposta.ok) {
+      setErroGeral(mensagemErro(resposta))
+      return
+    }
+    setConcluido(true)
+    setDestino('/fiscal/notas')
   }
 
   async function emitir() {
@@ -825,6 +849,11 @@ export default function NotaForm() {
           <button type="button" className="botao-leve" disabled={ocupado} onClick={salvarRascunho}>
             Salvar rascunho
           </button>
+          {id && situacaoNota === 'rascunho' && temPermissao('nfse.emitir') && (
+            <button type="button" className="botao-perigo" disabled={ocupado} onClick={descartarRascunho}>
+              Descartar rascunho
+            </button>
+          )}
         </div>
       </form>
 

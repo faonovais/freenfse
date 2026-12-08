@@ -166,6 +166,7 @@ class NfseDetalheSerializer(NfseListaSerializer):
             "danfse": situacao
             in (Nfse.Situacao.AUTORIZADA, Nfse.Situacao.CANCELADA, Nfse.Situacao.SUBSTITUIDA),
             "danfse_rascunho": situacao in (Nfse.Situacao.RASCUNHO, Nfse.Situacao.REJEITADA),
+            "descartar": situacao == Nfse.Situacao.RASCUNHO and "nfse.emitir" in permissoes,
         }
 
 

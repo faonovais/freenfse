@@ -13,7 +13,6 @@ from fiscal.services.nfse_estados import transicionar
 
 S = Nfse.Situacao
 LIMITE_DO_LOTE = 100
-TAMANHO_MINIMO_DO_MOTIVO = 5
 
 
 class ErroDeRascunho(Exception):
@@ -27,11 +26,9 @@ class ErroDeRascunho(Exception):
         self.erros = erros
 
 
-def descartar(nfse, *, motivo, usuario, empresa, request=None):
+def descartar(nfse, *, motivo="", usuario, empresa, request=None):
     """Descarta um rascunho (situação final), guardando o motivo no histórico da nota."""
-    motivo = (motivo or "").strip()
-    if len(motivo) < TAMANHO_MINIMO_DO_MOTIVO:
-        raise ErroDeRascunho({"motivo": "Explique por que o rascunho será descartado."})
+    motivo = (motivo or "").strip() or "Descartado pelo usuário"
     try:
         transicionar(nfse, S.DESCARTADA, motivo=f"Descartado: {motivo}", usuario=usuario)
     except TransicaoInvalida:

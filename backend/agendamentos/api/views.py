@@ -410,7 +410,7 @@ class EntradaDeAprovacao(serializers.Serializer):
 class EntradaDeDescarte(serializers.Serializer):
     """Corpo do descarte."""
 
-    motivo = serializers.CharField(allow_blank=True)
+    motivo = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 def _origem_do_rascunho(nfse):
