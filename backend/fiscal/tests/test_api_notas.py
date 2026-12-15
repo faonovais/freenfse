@@ -502,6 +502,7 @@ def test_criar_nota_com_modelo_registra_origem_heranca_e_recusa_invalido(
 
     with schema_context(empresa_a.schema_name):
         tomador, servico = criar_cadastros_de_teste()
+        servico.codigo_tributacao_nacional = "030401"
         servico.c_class_trib = "000001"
         servico.cst_ibs_cbs = "000"
         servico.nbs = "115021000"

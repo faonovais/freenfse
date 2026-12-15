@@ -519,3 +519,80 @@ def test_master_cadastra_cartao_cnpj_completo_e_sincroniza_com_parametros_fiscai
     assert empresa.optante_simples is False
     assert empresa.forma_apuracao == "lucro_presumido"
     assert empresa.regime_apuracao_simples is None
+
+
+def test_sincronizacao_master_para_tenant_so_altera_grupo_mudado_e_audita(
+    cliente_de, master, empresa_a, municipios_basicos, monkeypatch
+):
+    from django_tenants.utils import schema_context
+
+    from fiscal.models import ParametrosFiscais
+
+    with schema_context(empresa_a.schema_name):
+        ParametrosFiscais.objects.update_or_create(
+            pk=1,
+            defaults={
+                "codigo_municipio_emissor": "",
+                "regime_tributario": "simples_nacional",
+                "regime_apuracao_simples": 1,
+            },
+        )
+
+    chamadas_clean = []
+    clean_original = ParametrosFiscais.clean
+
+    def clean_espiado(self):
+        chamadas_clean.append(self.pk)
+        return clean_original(self)
+
+    monkeypatch.setattr(ParametrosFiscais, "clean", clean_espiado)
+
+    painel = cliente_de(master)
+    # Empresa ainda com defaults da 0009; Master informa só o município.
+    resposta = painel.patch(
+        f"{EMPRESAS}{empresa_a.pk}/",
+        {"codigo_municipio": "2903201"},
+        format="json",
+    )
+    assert resposta.status_code == 200, resposta.json()
+    assert len(chamadas_clean) == 1
+
+    with schema_context(empresa_a.schema_name):
+        parametros = ParametrosFiscais.obter()
+        assert parametros.codigo_municipio_emissor == "2903201"
+        assert parametros.regime_tributario == "simples_nacional"
+        assert parametros.regime_apuracao_simples == 1
+
+    log = LogAuditoria.objects.filter(acao=LogAuditoria.Acao.PARAMETROS_ALTERADOS).latest("id")
+    assert log.empresa == empresa_a
+    assert log.usuario == master
+    assert log.master is True
+    assert log.detalhes == {
+        "origem": "sincronizacao",
+        "alterados": {"codigo_municipio_emissor": {"de": "", "para": "2903201"}},
+    }
+
+    # Caminho inverso: empresa sem município altera só a tributação; mantém o município do tenant.
+    Empresa.objects.filter(pk=empresa_a.pk).update(codigo_municipio="")
+    resposta_trib = painel.patch(
+        f"{EMPRESAS}{empresa_a.pk}/",
+        {
+            "optante_simples": True,
+            "forma_apuracao": "simples_nacional",
+            "regime_apuracao_simples": 2,
+        },
+        format="json",
+    )
+    assert resposta_trib.status_code == 200, resposta_trib.json()
+
+    with schema_context(empresa_a.schema_name):
+        parametros = ParametrosFiscais.obter()
+        assert parametros.codigo_municipio_emissor == "2903201"
+        assert parametros.regime_tributario == "simples_nacional"
+        assert parametros.regime_apuracao_simples == 2
+
+    log_trib = LogAuditoria.objects.filter(acao=LogAuditoria.Acao.PARAMETROS_ALTERADOS).latest("id")
+    assert log_trib.detalhes == {
+        "origem": "sincronizacao",
+        "alterados": {"regime_apuracao_simples": {"de": 1, "para": 2}},
+    }

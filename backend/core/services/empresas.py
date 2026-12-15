@@ -45,11 +45,13 @@ CAMPOS_EMPRESA = (
     "ativo",
 )
 
+CAMPOS_TRIBUTACAO_EMPRESA = frozenset(
+    {"optante_simples", "forma_apuracao", "regime_apuracao_simples"}
+)
+
 CAMPOS_FISCAIS_SINCRONIZAVEIS = (
     "codigo_municipio",
-    "optante_simples",
-    "forma_apuracao",
-    "regime_apuracao_simples",
+    *CAMPOS_TRIBUTACAO_EMPRESA,
 )
 
 
@@ -77,32 +79,60 @@ def _regime_de_forma(forma_apuracao):
     return forma_apuracao or "outro"
 
 
-def _sincronizar_parametros_fiscais(empresa):
-    """Espelha município emissor e regime tributário no schema da empresa."""
-    if not empresa.schema_name or empresa.schema_name == "public":
+def _sincronizar_parametros_fiscais(empresa, *, campos_alterados, request=None):
+    """Espelha apenas os grupos alterados de município emissor e tributação no tenant."""
+    if not empresa.schema_name or empresa.schema_name == "public" or not campos_alterados:
         return
+    campos_alterados = set(campos_alterados)
+    sincronizar_municipio = "codigo_municipio" in campos_alterados
+    sincronizar_tributacao = bool(campos_alterados & CAMPOS_TRIBUTACAO_EMPRESA)
+    if not sincronizar_municipio and not sincronizar_tributacao:
+        return
+
     from fiscal.models import ParametrosFiscais
 
     with schema_context(empresa.schema_name):
         parametros = ParametrosFiscais.obter()
-        regime = _regime_de_forma(empresa.forma_apuracao)
-        apuracao = (
-            empresa.regime_apuracao_simples
-            if regime == ParametrosFiscais.RegimeTributario.SIMPLES_NACIONAL
-            else None
-        )
+        antes = {
+            c: getattr(parametros, c)
+            for c in ("codigo_municipio_emissor", "regime_tributario", "regime_apuracao_simples")
+        }
         alterar = []
-        if parametros.codigo_municipio_emissor != empresa.codigo_municipio:
+        if (
+            sincronizar_municipio
+            and parametros.codigo_municipio_emissor != empresa.codigo_municipio
+        ):
             parametros.codigo_municipio_emissor = empresa.codigo_municipio
             alterar.append("codigo_municipio_emissor")
-        if parametros.regime_tributario != regime:
-            parametros.regime_tributario = regime
-            alterar.append("regime_tributario")
-        if parametros.regime_apuracao_simples != apuracao:
-            parametros.regime_apuracao_simples = apuracao
-            alterar.append("regime_apuracao_simples")
+        if sincronizar_tributacao:
+            regime = _regime_de_forma(empresa.forma_apuracao)
+            apuracao = (
+                empresa.regime_apuracao_simples
+                if regime == ParametrosFiscais.RegimeTributario.SIMPLES_NACIONAL
+                else None
+            )
+            if parametros.regime_tributario != regime:
+                parametros.regime_tributario = regime
+                alterar.append("regime_tributario")
+            if parametros.regime_apuracao_simples != apuracao:
+                parametros.regime_apuracao_simples = apuracao
+                alterar.append("regime_apuracao_simples")
         if alterar:
+            parametros.clean()
             parametros.save(update_fields=[*alterar, "atualizado_em"])
+            auditoria.registrar(
+                Acao.PARAMETROS_ALTERADOS,
+                request=request,
+                empresa=empresa,
+                alvo="parametros-fiscais",
+                detalhes={
+                    "origem": "sincronizacao",
+                    "alterados": {
+                        campo: {"de": antes[campo], "para": getattr(parametros, campo)}
+                        for campo in alterar
+                    },
+                },
+            )
 
 
 def criar_empresa(
@@ -123,13 +153,17 @@ def criar_empresa(
     empresa.save()
     if servicos_oficiais is not None:
         empresa.servicos_oficiais.set(servicos_oficiais)
+    campos_iniciais = set()
+    if empresa.codigo_municipio:
+        campos_iniciais.add("codigo_municipio")
     if (
-        empresa.codigo_municipio
-        or empresa.optante_simples
+        empresa.optante_simples
         or empresa.forma_apuracao != Empresa.FormaApuracao.OUTRO
         or empresa.regime_apuracao_simples is not None
     ):
-        _sincronizar_parametros_fiscais(empresa)
+        campos_iniciais.update(CAMPOS_TRIBUTACAO_EMPRESA)
+    if campos_iniciais:
+        _sincronizar_parametros_fiscais(empresa, campos_alterados=campos_iniciais, request=request)
     detalhes = {"cnpj": empresa.cnpj, "razao_social": empresa.razao_social}
     if empresa.nome_fantasia:
         detalhes["nome_fantasia"] = empresa.nome_fantasia
@@ -171,8 +205,9 @@ def atualizar_empresa(empresa, *, request=None, **campos):
         ids_depois = sorted(s.id for s in servicos_oficiais)
         if ids_antes != ids_depois:
             mudancas["servicos_oficiais"] = {"de": ids_antes, "para": ids_depois}
-    if any(campo in CAMPOS_FISCAIS_SINCRONIZAVEIS for campo in mudancas):
-        _sincronizar_parametros_fiscais(empresa)
+    campos_sync = set(mudancas) & set(CAMPOS_FISCAIS_SINCRONIZAVEIS)
+    if campos_sync:
+        _sincronizar_parametros_fiscais(empresa, campos_alterados=campos_sync, request=request)
     auditoria.registrar(
         Acao.EMPRESA_ALTERADA,
         request=request,

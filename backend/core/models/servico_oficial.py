@@ -4,8 +4,18 @@ import re
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import F, Value
+from django.db.models.functions import NullIf
 
 from core import cnaes
+
+_ORDENACAO_SERVICO_OFICIAL = (
+    NullIf(F("codigo_cnae"), Value("")).asc(nulls_last=True),
+    "codigo_tributacao_nacional",
+    "nbs",
+    "c_class_trib",
+    "codigo_indicador_operacao",
+)
 
 
 def _apenas_digitos(valor):
@@ -14,6 +24,8 @@ def _apenas_digitos(valor):
 
 class ServicoOficial(models.Model):
     """Combinação oficial validada de CNAE, LC 116, NBS, CST, cClassTrib e cIndOp."""
+
+    ORDENACAO = _ORDENACAO_SERVICO_OFICIAL
 
     codigo_cnae = models.CharField("CNAE", max_length=7, default="")
     descricao_cnae = models.CharField("descrição do CNAE", max_length=300, blank=True)
@@ -34,13 +46,7 @@ class ServicoOficial(models.Model):
     class Meta:
         verbose_name = "serviço oficial"
         verbose_name_plural = "serviços oficiais"
-        ordering = [
-            "codigo_cnae",
-            "codigo_tributacao_nacional",
-            "nbs",
-            "c_class_trib",
-            "codigo_indicador_operacao",
-        ]
+        ordering = list(_ORDENACAO_SERVICO_OFICIAL)
         constraints = [
             models.UniqueConstraint(
                 fields=[

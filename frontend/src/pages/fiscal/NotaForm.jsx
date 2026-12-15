@@ -86,7 +86,7 @@ function ibsCbsDe(f) {
 }
 
 /** Corpo da API: campos numéricos vazios vão como nulos. */
-function corpoDe(f, modeloId = null, indDestEfetivo = 0) {
+function corpoDe(f, modeloId = null, indDestEfetivo = 0, permiteEditarMunicipioPrestacao = false) {
   const numero = (valor) => {
     const limpo = desmascararDecimal(valor)
     return limpo === '' ? null : limpo
@@ -107,7 +107,7 @@ function corpoDe(f, modeloId = null, indDestEfetivo = 0) {
     informacoes_complementares: f.informacoes,
     percentual_total_tributos_simples: numero(f.percentual_simples),
     ibs_cbs: ibsCbsDe(f),
-    codigo_municipio_prestacao: f.municipio_prestacao,
+    codigo_municipio_prestacao: permiteEditarMunicipioPrestacao ? f.municipio_prestacao : '',
     destinatario: indDestEfetivo === 1 ? f.destinatario : null,
   }
 }
@@ -428,7 +428,11 @@ export default function NotaForm() {
         const descResolvida = lista.find((s) => s.id === servicoResolvido)?.descricao ?? ''
         setF((atual) => {
           const resolvido = servicoVigentePara(lista, atual.servico, base.nome)
-          const proximo = resolvido === atual.servico ? atual : { ...atual, servico: resolvido }
+          const servicoEncontrado = lista.find((s) => s.id === resolvido)
+          let proximo = resolvido === atual.servico ? atual : { ...atual, servico: resolvido }
+          if (servicoEncontrado && servicoEncontrado.regra_incidencia !== 'LP' && proximo.municipio_prestacao) {
+            proximo = { ...proximo, municipio_prestacao: '' }
+          }
           if (pendenciaDesc && !proximo.discriminacao && descResolvida) {
             return { ...proximo, discriminacao: descResolvida }
           }
@@ -480,7 +484,10 @@ export default function NotaForm() {
     setOcupado(true)
     setErros({})
     setErroGeral('')
-    const corpo = { ...corpoDe(f, !id ? modeloId : null, indDestEfetivo), rascunho: id ? Number(id) : null }
+    const corpo = {
+      ...corpoDe(f, !id ? modeloId : null, indDestEfetivo, permiteEditarMunicipioPrestacao),
+      rascunho: id ? Number(id) : null,
+    }
     const resposta = await acao(corpo)
     setOcupado(false)
     if (!resposta.ok) {
@@ -508,7 +515,7 @@ export default function NotaForm() {
 
   /** Grava (cria ou corrige) o rascunho e devolve o id, ou `null` com o erro na tela. */
   async function gravar() {
-    const corpo = corpoDe(f, !id ? modeloId : null, indDestEfetivo)
+    const corpo = corpoDe(f, !id ? modeloId : null, indDestEfetivo, permiteEditarMunicipioPrestacao)
     const resposta = id ? await notas.alterar(id, corpo) : await notas.criar(corpo)
     if (!resposta.ok) {
       setErros(errosPorCampo(resposta))
@@ -707,8 +714,16 @@ export default function NotaForm() {
             aoMudar={escolher('municipio_prestacao')}
             desabilitado={!permiteEditarMunicipioPrestacao}
             erro={erros.codigo_municipio_prestacao}
-            padrao={municipioDoModelo || prontidao?.municipio_prestacao_padrao || null}
-            textoDoPadrao={municipioDoModelo ? 'Em branco, vale o do modelo' : 'Em branco, vale o município do emissor'}
+            padrao={
+              permiteEditarMunicipioPrestacao
+                ? municipioDoModelo || prontidao?.municipio_prestacao_padrao || null
+                : prontidao?.municipio_prestacao_padrao || null
+            }
+            textoDoPadrao={
+              permiteEditarMunicipioPrestacao && municipioDoModelo
+                ? 'Em branco, vale o do modelo'
+                : 'Em branco, vale o município do emissor'
+            }
             dica="Onde o serviço foi prestado. Editável apenas quando o ISSQN incide no local da prestação (LP)."
           />
         </fieldset>

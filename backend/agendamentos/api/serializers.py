@@ -92,6 +92,10 @@ def aplicar_modelo(modelo, dados):
             if dados[campo] and objeto is None:
                 erros[campo] = f"{rotulo} não encontrado."
             setattr(modelo, campo, objeto)
+    if modelo.servico_id and not local_prestacao.permite_municipio_prestacao(
+        modelo.servico.codigo_tributacao_nacional
+    ):
+        modelo.codigo_municipio_prestacao = ""
     if "valores" in dados:
         modelo.valores = {
             campo: (
@@ -145,9 +149,13 @@ def ibs_cbs_saida(modelo):
 def local_prestacao_saida(modelo):
     """Município da prestação do modelo para a tela: o que ele define e o que valeria hoje."""
     parametros = ParametrosFiscais.obter()
-    codigo, origem = local_prestacao.resolver(None, modelo.codigo_municipio_prestacao, parametros)
+    permite_lp = not modelo.servico_id or local_prestacao.permite_municipio_prestacao(
+        modelo.servico.codigo_tributacao_nacional
+    )
+    codigo_modelo = modelo.codigo_municipio_prestacao if permite_lp else ""
+    codigo, origem = local_prestacao.resolver(None, codigo_modelo, parametros)
     return {
-        "codigo_municipio_prestacao": modelo.codigo_municipio_prestacao,
+        "codigo_municipio_prestacao": codigo_modelo,
         "local_prestacao_efetivo": {"codigo": codigo, "origem": origem},
     }
 

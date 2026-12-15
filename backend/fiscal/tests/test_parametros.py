@@ -201,3 +201,62 @@ def test_so_existe_uma_linha_de_parametros_por_empresa(empresa_a):
         assert ParametrosFiscais.objects.count() == 1
         with pytest.raises(IntegrityError):
             ParametrosFiscais.objects.bulk_create([ParametrosFiscais(pk=2)])
+
+
+def test_sincronizacao_tenant_para_master_so_altera_grupo_mudado_valida_clean_e_audita(
+    api_de, empresa_a, usuario, monkeypatch
+):
+    from core.models import Empresa
+
+    Empresa.objects.filter(pk=empresa_a.pk).update(
+        codigo_municipio="2903201",
+        forma_apuracao="lucro_real",
+        optante_simples=False,
+        porte="me",
+    )
+    chamadas_clean = []
+    clean_original = Empresa.clean
+
+    def clean_espiado(self):
+        chamadas_clean.append(self.pk)
+        return clean_original(self)
+
+    monkeypatch.setattr(Empresa, "clean", clean_espiado)
+
+    api = api_de(empresa_a)
+    # Mudar só o município nos parâmetros não sobrescreve forma_apuracao/porte da Empresa.
+    resp_mun = api.patch(URL, {"codigo_municipio_emissor": "2101400"})
+    assert resp_mun.status_code == 200, resp_mun.json()
+    empresa_a.refresh_from_db()
+    assert empresa_a.codigo_municipio == "2101400"
+    assert empresa_a.forma_apuracao == "lucro_real"
+    assert empresa_a.porte == "me"
+    assert len(chamadas_clean) == 1
+
+    log_mun = LogAuditoria.objects.filter(acao=LogAuditoria.Acao.EMPRESA_ALTERADA).latest("id")
+    assert log_mun.usuario == usuario
+    assert log_mun.empresa == empresa_a
+    assert log_mun.detalhes == {
+        "origem": "sincronizacao",
+        "mudancas": {"codigo_municipio": {"de": "2903201", "para": "2101400"}},
+    }
+
+    # Mudar o regime para MEI ajusta tributação e porte, preservando codigo_municipio, e audita.
+    resp_mei = api.patch(URL, {"regime_tributario": "mei", "regime_apuracao_simples": None})
+    assert resp_mei.status_code == 200, resp_mei.json()
+    empresa_a.refresh_from_db()
+    assert empresa_a.codigo_municipio == "2101400"
+    assert empresa_a.optante_simples is True
+    assert empresa_a.forma_apuracao == "mei"
+    assert empresa_a.porte == "mei"
+    assert len(chamadas_clean) == 2
+
+    log_mei = LogAuditoria.objects.filter(acao=LogAuditoria.Acao.EMPRESA_ALTERADA).latest("id")
+    assert log_mei.detalhes == {
+        "origem": "sincronizacao",
+        "mudancas": {
+            "optante_simples": {"de": False, "para": True},
+            "forma_apuracao": {"de": "lucro_real", "para": "mei"},
+            "porte": {"de": "me", "para": "mei"},
+        },
+    }

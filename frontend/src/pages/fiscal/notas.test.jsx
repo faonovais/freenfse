@@ -678,6 +678,52 @@ describe('Emissão guiada', () => {
 
         expect(await screen.findByText('Município com o código IBGE 9999999 não encontrado.')).toBeInTheDocument()
       })
+
+      it('modelo resolvido para serviço EP por competência limpa município da prestação e envia vazio', async () => {
+        const MODELO_LP = {
+          id: 15,
+          nome: 'Modelo vigente por competência',
+          ativo: true,
+          tomador: 4,
+          tomador_nome: 'TOMADOR FICTICIO LTDA',
+          servico: 3,
+          servico_nome: 'Consultoria',
+          valores: { servico: '1500.00' },
+          discriminacao_servico: 'Consultoria.',
+          informacoes_complementares: '',
+          competencia_padrao: 'mes_da_execucao',
+          ibs_cbs_indicador_operacao: '',
+          ibs_cbs_indicador_destinatario: null,
+          codigo_municipio_prestacao: '1721000',
+          destinatario: null,
+        }
+        const { chamadas } = abrirComMunicipio({
+          'GET /api/agendamentos/modelos/': { status: 200, dados: [MODELO_LP] },
+          'GET /api/cadastros/servicos/': (chamada) => ({
+            status: 200,
+            dados: chamada.url.includes('2026-09-01')
+              ? [{ ...COM_CLASSIFICACAO.dados[0], id: 30, nome: 'Consultoria', regra_incidencia: 'EP' }]
+              : [{ ...COM_CLASSIFICACAO.dados[0], id: 3, nome: 'Consultoria', regra_incidencia: 'LP' }],
+          }),
+        })
+
+        fireEvent.click(await screen.findByRole('combobox', { name: 'Usar modelo de NFS-e' }))
+        fireEvent.mouseDown(await screen.findByRole('option', { name: /Modelo vigente por competência/ }))
+
+        const campoLp = await screen.findByRole('combobox', { name: 'Município da prestação' })
+        fireEvent.change(campoLp, { target: { value: 'pal' } })
+        fireEvent.mouseDown(await screen.findByRole('option', { name: /Palmas\/TO/ }))
+
+        fireEvent.change(screen.getByLabelText('Competência'), { target: { value: '2026-09-01' } })
+
+        const campoTravado = await screen.findByLabelText('Município da prestação')
+        await waitFor(() => expect(campoTravado).toBeDisabled())
+        await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
+        expect(corpoDaPrevia(chamadas).codigo_municipio_prestacao).toBe('')
+      })
     })
 
     describe('ao corrigir um rascunho', () => {
@@ -751,6 +797,55 @@ describe('Emissão guiada', () => {
           municipios,
         )
         expect(await screen.findByText(/Selecionado:/)).toHaveTextContent('Palmas/TO')
+      })
+
+      it('rascunho legado com serviço EP e município gravado mostra o do emissor desabilitado e envia vazio', async () => {
+        const BALSAS = { codigo: '2101400', nome: 'Balsas', uf: 'MA' }
+        const PALMAS = { codigo: '1721000', nome: 'Palmas', uf: 'TO' }
+        const { chamadas } = abrirRascunho(
+          {
+            ibs_cbs: null,
+            ibs_cbs_nota: null,
+            ibs_cbs_modelo: null,
+            municipio_prestacao_nota: '1721000',
+            municipio_prestacao_modelo: '1721000',
+          },
+          {
+            [`GET ${NOTAS}prontidao/`]: { status: 200, dados: { ...PRONTA.dados, municipio_prestacao_padrao: '2101400' } },
+            'GET /api/cadastros/municipios/': (chamada) => ({
+              status: 200,
+              dados: chamada.url.includes('codigo=1721000') ? [PALMAS] : [BALSAS],
+            }),
+            'GET /api/cadastros/servicos/': {
+              status: 200,
+              dados: [{ ...COM_CLASSIFICACAO.dados[0], regra_incidencia: 'EP' }],
+            },
+            [`PATCH ${NOTAS}9/`]: rascunho({
+              ibs_cbs: null,
+              ibs_cbs_nota: null,
+              ibs_cbs_modelo: null,
+              municipio_prestacao_nota: null,
+              municipio_prestacao_modelo: null,
+            }),
+          },
+        )
+
+        const campoTravado = await screen.findByLabelText('Município da prestação')
+        expect(campoTravado).toBeDisabled()
+        await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+        expect(screen.queryByText(/Palmas\/TO/)).not.toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
+        expect(chamadas.find((c) => c.caminho === `${NOTAS}previa/`).corpo.codigo_municipio_prestacao).toBe('')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+        await waitFor(() =>
+          expect(chamadas.some((c) => c.metodo === 'PATCH' && c.caminho === `${NOTAS}9/`)).toBe(true),
+        )
+        expect(
+          chamadas.find((c) => c.metodo === 'PATCH' && c.caminho === `${NOTAS}9/`).corpo.codigo_municipio_prestacao,
+        ).toBe('')
       })
 
       it('a conferência do rascunho informa qual é o rascunho (vale o que o modelo dele definia)', async () => {

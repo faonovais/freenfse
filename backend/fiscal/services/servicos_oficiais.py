@@ -228,3 +228,10 @@ def salvar_servico_oficial(instancia, *, empresa=None):
     if empresa is not None:
         empresa.servicos_oficiais.add(instancia)
     return instancia
+
+
+def alterar_ativo_servico_oficial(instancia, *, ativo):
+    """Ativa ou desativa um serviço oficial sem revalidar códigos legados."""
+    instancia.ativo = bool(ativo)
+    instancia.save(update_fields=["ativo", "atualizado_em"])
+    return instancia

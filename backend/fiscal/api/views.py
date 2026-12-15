@@ -330,13 +330,7 @@ class ServicoOficialViewSet(
         ativo = self.request.query_params.get("ativo")
         if ativo in ("true", "false"):
             consulta = consulta.filter(ativo=(ativo == "true"))
-        return consulta.order_by(
-            "codigo_cnae",
-            "codigo_tributacao_nacional",
-            "nbs",
-            "c_class_trib",
-            "codigo_indicador_operacao",
-        )
+        return consulta.order_by(*ServicoOficial.ORDENACAO)
 
     def perform_create(self, serializer):
         """Grava o serviço oficial (ou reaproveita combinação idêntica) e vincula à empresa."""
@@ -356,6 +350,12 @@ class ServicoOficialViewSet(
     def perform_update(self, serializer):
         """Atualiza o serviço oficial validando contra as tabelas oficiais."""
         instancia = serializer.instance
+        if set(serializer.validated_data) <= {"ativo"}:
+            if "ativo" in serializer.validated_data:
+                serializer.instance = servico_servicos_oficiais.alterar_ativo_servico_oficial(
+                    instancia, ativo=serializer.validated_data["ativo"]
+                )
+            return
         for campo, valor in serializer.validated_data.items():
             setattr(instancia, campo, valor)
         serializer.instance = servico_servicos_oficiais.salvar_servico_oficial(instancia)

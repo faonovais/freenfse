@@ -168,6 +168,8 @@ class ServicoOficialSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         """Normaliza os códigos e valida contra as tabelas oficiais e duplicidade."""
         self._existente = None
+        if self.instance is not None and set(attrs) <= {"ativo"}:
+            return attrs
         campos = (
             "codigo_cnae",
             "codigo_tributacao_nacional",

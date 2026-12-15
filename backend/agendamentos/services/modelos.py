@@ -97,7 +97,11 @@ def dados_do_rascunho(modelo, *, data_execucao):
         # Não vai em `ibs_cbs` (que é o ajuste da nota): o rascunho guarda de onde cada valor veio.
         "ibs_cbs_modelo": modelo.padroes_de_ibs_cbs(),
         # Município da prestação: o que ESTE modelo define (vazio = o do emissor, o padrão).
-        "codigo_municipio_prestacao_modelo": modelo.codigo_municipio_prestacao,
+        "codigo_municipio_prestacao_modelo": (
+            modelo.codigo_municipio_prestacao
+            if local_prestacao.permite_municipio_prestacao(servico.codigo_tributacao_nacional)
+            else ""
+        ),
         # Destinatário: a pessoa que ESTE modelo escolhe (vazio = ninguém; a nota ainda escolhe).
         "destinatario_modelo": modelo.destinatario_id,
     }

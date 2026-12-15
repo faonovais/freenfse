@@ -374,6 +374,9 @@ export default function ServicosOficiais({ embutido = false }) {
   const { itens, carregando, erro, recarregar } = useLista(servicosOficiais.listar, filtros)
   const { itensOrdenados, ordenacao, ordenarPor } = useGridLocal(itens, {
     colunaInicial: 'codigo_cnae',
+    acessores: {
+      codigo_cnae: (item) => item.codigo_cnae || null,
+    },
   })
   const [edicao, setEdicao] = useState(null)
   const [erroAcao, setErroAcao] = useState('')

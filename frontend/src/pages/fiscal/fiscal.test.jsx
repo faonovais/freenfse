@@ -688,4 +688,40 @@ describe('Serviços oficiais', () => {
     expect(screen.queryByRole('button', { name: 'Novo serviço oficial' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Editar serviço oficial/ })).not.toBeInTheDocument()
   })
+
+  it('ordena registros legados sem CNAE no fim da tabela e permite desativá-los', async () => {
+    const LEGADO = {
+      ...ITEM,
+      id: 9,
+      codigo_cnae: '',
+      cnae_formatado: '',
+      descricao_cnae: '',
+      nbs: '115022000',
+    }
+    const { chamadas } = abrir('/configuracoes/fiscal', {
+      [`GET ${OFICIAIS}`]: { status: 200, dados: [LEGADO, ITEM] },
+      [`PATCH ${OFICIAIS}9/`]: { status: 200, dados: { ...LEGADO, ativo: false } },
+    })
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Serviços oficiais' }))
+    const tabela = await screen.findByRole('table', { name: 'Serviços oficiais vinculados' })
+    await within(tabela).findByText('6201-5/01')
+
+    const linhas = within(tabela).getAllByRole('row').slice(1)
+    expect(linhas).toHaveLength(2)
+    expect(linhas[0]).toHaveTextContent('6201-5/01')
+    expect(linhas[1]).toHaveTextContent('—')
+    expect(linhas[1]).toHaveTextContent('115022000')
+
+    fireEvent.click(within(linhas[1]).getByRole('button', { name: /Desativar serviço oficial/ }))
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desativar' }))
+
+    await waitFor(() =>
+      expect(chamadas.some((c) => c.metodo === 'PATCH' && c.caminho === `${OFICIAIS}9/`)).toBe(true),
+    )
+    expect(chamadas.find((c) => c.metodo === 'PATCH' && c.caminho === `${OFICIAIS}9/`).corpo).toEqual({
+      ativo: false,
+    })
+  })
 })

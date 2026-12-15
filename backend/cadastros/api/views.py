@@ -15,7 +15,7 @@ from cadastros.models import PerfilPessoa, Pessoa, Servico
 from cadastros.services import copia, servicos
 from core.api.permissions import PermissaoPorOperacao, QualquerVinculado
 from core.api.serializers import ServicoOficialResumoSerializer
-from core.models import Empresa, Municipio
+from core.models import Empresa, Municipio, ServicoOficial
 from core.municipios import normalizar_nome
 from fiscal.referencias import classificacao, indop
 
@@ -165,11 +165,7 @@ class ServicoViewSet(
     def oficiais_disponiveis(self, request):
         """Serviços oficiais ativos vinculados à empresa para escolha no cadastro de serviço."""
         itens = request.empresa.servicos_oficiais.filter(ativo=True).order_by(
-            "codigo_cnae",
-            "codigo_tributacao_nacional",
-            "nbs",
-            "c_class_trib",
-            "codigo_indicador_operacao",
+            *ServicoOficial.ORDENACAO
         )
         return Response(ServicoOficialResumoSerializer(itens, many=True).data)
 

@@ -681,6 +681,26 @@ describe('Formulário do modelo', () => {
       expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '' })
     })
 
+    it('modelo legado com serviço EP e município gravado mostra o do emissor desabilitado e salva vazio', async () => {
+      const { chamadas } = abrirModelo(
+        { ...MODELO, codigo_municipio_prestacao: '1721000' },
+        {
+          'GET /api/cadastros/servicos/': {
+            status: 200,
+            dados: [{ ...SERVICOS[0], id: 3, nome: 'Serviço EP', regra_incidencia: 'EP' }],
+          },
+        },
+      )
+      await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
+
+      const campoTravado = await screen.findByLabelText('Município da prestação')
+      expect(campoTravado).toBeDisabled()
+      await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+
+      expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '' })
+    })
+
     it('mostra o erro do município ao lado do campo', async () => {
       const { chamadas } = abrirModelo(MODELO, {
         [`PATCH ${B}/modelos/1/`]: { status: 400, dados: { codigo_municipio_prestacao: 'Município com o código IBGE 9999999 não encontrado.' } },

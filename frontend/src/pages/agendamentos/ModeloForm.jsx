@@ -101,7 +101,7 @@ function formularioDe(m) {
   }
 }
 
-function corpoDe(f) {
+function corpoDe(f, permiteEditarMunicipioPrestacao = false) {
   const numero = (valor) => {
     const limpo = desmascararDecimal(valor)
     return limpo === '' ? null : limpo
@@ -131,7 +131,7 @@ function corpoDe(f) {
     email_copias_fixas: f.copias_proprias ? comoLista(f.email_copias) : null,
     ibs_cbs_indicador_operacao: apenasDigitos(f.ibs_indicador, 6),
     ibs_cbs_indicador_destinatario: f.ibs_destinatario === '' ? null : Number(f.ibs_destinatario),
-    codigo_municipio_prestacao: f.municipio_prestacao,
+    codigo_municipio_prestacao: permiteEditarMunicipioPrestacao ? f.municipio_prestacao : '',
     destinatario: f.destinatario,
   }
 }
@@ -289,7 +289,7 @@ export default function ModeloForm() {
     setErros({})
     setErroGeral('')
     setSalvando(true)
-    const corpo = corpoDe(f)
+    const corpo = corpoDe(f, permiteEditarMunicipioPrestacao)
     const resposta = id ? await api.alterar(id, corpo) : await api.criar(corpo)
     setSalvando(false)
     if (!resposta.ok) {

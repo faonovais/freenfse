@@ -29,6 +29,7 @@ from fiscal.services.nfse import ErroDeNota
 CAMPOS_QUE_AFETAM_A_GERACAO = {
     "ativo", "tomador", "servico", "destinatario", "valores", "competencia_padrao",
     "informacoes_complementares", "percentual_total_tributos_simples",
+    "codigo_municipio_prestacao",
 }  # fmt: skip
 LIMITE_DAS_LISTAS = 200
 PREVIA_PADRAO = 5

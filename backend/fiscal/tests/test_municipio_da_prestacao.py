@@ -95,7 +95,7 @@ def test_sem_municipio_da_prestacao_a_dps_leva_o_municipio_do_emissor(empresa_pr
 
 
 def test_a_dps_leva_o_municipio_da_prestacao_informado_na_nota(empresa_pronta, sefin):
-    nota = _emitir(empresa_pronta, _rascunho(codigo_municipio_prestacao=SAO_PAULO))
+    nota = _emitir(empresa_pronta, _rascunho(_servico_lp(), codigo_municipio_prestacao=SAO_PAULO))
 
     assert nota.situacao == S.AUTORIZADA
     assert _campo(sefin, "cLocPrestacao") == SAO_PAULO
@@ -104,13 +104,13 @@ def test_a_dps_leva_o_municipio_da_prestacao_informado_na_nota(empresa_pronta, s
 
 
 def test_o_codigo_pode_vir_formatado_e_so_os_digitos_valem(empresa_pronta):
-    nota = _rascunho(codigo_municipio_prestacao=" 3550-308 ")
+    nota = _rascunho(_servico_lp(), codigo_municipio_prestacao=" 3550-308 ")
 
     assert nota.complementos["municipio_prestacao_nota"] == SAO_PAULO
 
 
 def test_campo_vazio_volta_ao_padrao_do_emissor(empresa_pronta):
-    nota = _rascunho(codigo_municipio_prestacao="")
+    nota = _rascunho(_servico_lp(), codigo_municipio_prestacao="")
 
     assert nota.complementos["municipio_prestacao_nota"] is None
     assert nota.complementos["local_prestacao"] == {"codigo": EMISSOR, "origem": "emissor"}
@@ -141,14 +141,15 @@ def test_municipio_da_prestacao_inexistente_ou_mal_formado_e_recusado(
     empresa_pronta, codigo, trecho
 ):
     with pytest.raises(servico_nfse.ErroDeNota) as erro:
-        _rascunho(codigo_municipio_prestacao=codigo)
+        _rascunho(_servico_lp(), codigo_municipio_prestacao=codigo)
 
     assert trecho in erro.value.erros["codigo_municipio_prestacao"]
 
 
 def test_a_correcao_do_rascunho_tambem_valida_o_municipio(empresa_pronta):
-    nota = _rascunho()
-    tomador, servico = criar_cadastros_de_teste()
+    servico = _servico_lp()
+    nota = _rascunho(servico)
+    tomador, _ = criar_cadastros_de_teste()
 
     with pytest.raises(servico_nfse.ErroDeNota) as erro:
         servico_nfse.atualizar_rascunho(
@@ -166,8 +167,9 @@ def test_a_correcao_do_rascunho_tambem_valida_o_municipio(empresa_pronta):
 
 
 def test_corrigir_o_rascunho_troca_e_remove_o_municipio_da_prestacao(empresa_pronta):
-    nota = _rascunho(codigo_municipio_prestacao=SAO_PAULO)
-    tomador, servico = criar_cadastros_de_teste()
+    servico = _servico_lp()
+    nota = _rascunho(servico, codigo_municipio_prestacao=SAO_PAULO)
+    tomador, _ = criar_cadastros_de_teste()
     base = {
         "tomador": tomador.pk,
         "servico": servico.pk,
@@ -254,7 +256,7 @@ def test_lp_sem_conseguir_consultar_o_convenio_da_prestacao_volta_a_rascunho(emp
     assert "convênio ativo" in nota.mensagem
 
 
-# -- serviço que NÃO é do local da prestação: o campo só consta da nota ----------------------
+# -- serviço que NÃO é do local da prestação: município da prestação é ignorado -------------
 
 
 def test_servico_no_estabelecimento_do_prestador_ignora_o_municipio_da_prestacao(
@@ -264,8 +266,10 @@ def test_servico_no_estabelecimento_do_prestador_ignora_o_municipio_da_prestacao
 
     nota = _emitir(empresa_pronta, _rascunho(codigo_municipio_prestacao=SAO_PAULO))
 
-    assert _campo(sefin, "cLocPrestacao") == SAO_PAULO  # consta da nota
-    assert _campo(sefin, "pAliq") is None  # mas o convênio que vale é o do emissor (E0617)
+    assert _campo(sefin, "cLocPrestacao") == EMISSOR
+    assert _campo(sefin, "pAliq") is None  # convênio do emissor (E0617)
+    assert nota.complementos["local_prestacao"] == {"codigo": EMISSOR, "origem": "emissor"}
+    assert nota.complementos["municipio_prestacao_nota"] is None
     avaliacao = nota.complementos["aliquota_issqn"]
     assert avaliacao["regra_incidencia"] == "EP"
     assert avaliacao["municipio_incidencia"] == EMISSOR
@@ -273,7 +277,7 @@ def test_servico_no_estabelecimento_do_prestador_ignora_o_municipio_da_prestacao
     assert SAO_PAULO not in _convenios_consultados(sefin)
 
 
-def test_servico_no_estabelecimento_do_prestador_avisa_que_o_campo_so_consta_da_nota(
+def test_servico_no_estabelecimento_do_prestador_avisa_que_municipio_da_prestacao_so_vale_para_lp(
     empresa_pronta,
 ):
     tomador, servico = criar_cadastros_de_teste()
@@ -288,7 +292,51 @@ def test_servico_no_estabelecimento_do_prestador_avisa_que_o_campo_so_consta_da_
         }
     )
 
-    assert any("município da prestação" in aviso for aviso in preparo.avisos)
+    assert any(
+        "só se aplica a serviços com incidência no local da prestação (LP)" in aviso
+        for aviso in preparo.avisos
+    )
+    assert preparo.complementos["local_prestacao"] == {"codigo": EMISSOR, "origem": "emissor"}
+
+
+def test_preparar_servico_ep_ignora_municipio_do_modelo(empresa_pronta):
+    tomador, servico = criar_cadastros_de_teste()
+
+    preparo = servico_nfse.preparar(
+        {
+            "tomador": tomador.pk,
+            "servico": servico.pk,
+            "competencia": COMPETENCIA,
+            "valores": {"servico": "1000.00"},
+            "codigo_municipio_prestacao_modelo": SAO_PAULO,
+        }
+    )
+
+    assert preparo.complementos["municipio_prestacao_modelo"] is None
+    assert preparo.complementos["local_prestacao"] == {"codigo": EMISSOR, "origem": "emissor"}
+    assert any(
+        "só se aplica a serviços com incidência no local da prestação (LP)" in aviso
+        for aviso in preparo.avisos
+    )
+
+
+def test_rascunho_legado_ep_com_municipio_gravado_emite_com_municipio_do_emissor(
+    empresa_pronta, sefin
+):
+    nota = _rascunho()
+    complementos = dict(nota.complementos)
+    complementos["municipio_prestacao_nota"] = SAO_PAULO
+    complementos["municipio_prestacao_modelo"] = PALMAS
+    Nfse.objects.filter(pk=nota.pk).update(complementos=complementos)
+    nota.refresh_from_db()
+
+    parametros = ParametrosFiscais.obter()
+    assert local_prestacao.da_nota(nota, parametros) == (EMISSOR, "emissor")
+
+    nota = _emitir(empresa_pronta, nota)
+
+    assert nota.situacao == S.AUTORIZADA
+    assert _campo(sefin, "cLocPrestacao") == EMISSOR
 
 
 def test_servico_do_local_da_prestacao_nao_recebe_o_aviso_porque_o_municipio_vale_para_a_regra(
@@ -352,7 +400,9 @@ def test_a_previa_mostra_o_municipio_de_incidencia_e_de_onde_ele_veio(empresa_pr
 
 
 def test_a_nota_substituta_leva_o_mesmo_municipio_da_prestacao(empresa_pronta, sefin):
-    original = _emitir(empresa_pronta, _rascunho(codigo_municipio_prestacao=SAO_PAULO))
+    original = _emitir(
+        empresa_pronta, _rascunho(_servico_lp(), codigo_municipio_prestacao=SAO_PAULO)
+    )
 
     substituta = servico_nfse.criar_substituta(
         original, codigo_motivo="99", motivo="Correção de dados da nota original.", usuario=None
@@ -435,3 +485,26 @@ def test_criar_pela_api_grava_o_municipio_e_a_nota_reabre_com_ele(emissor_da_emp
     assert criada.status_code == 201
     assert criada.json()["complementos"]["municipio_prestacao_nota"] == PALMAS
     assert criada.json()["complementos"]["local_prestacao"]["origem"] == "nota"
+
+
+def test_api_com_servico_ep_ignora_municipio_da_prestacao(api_de, empresa_a):
+    with schema_context(empresa_a.schema_name):
+        preparar_empresa_para_emitir(empresa_a)
+        tomador, servico_ep = criar_cadastros_de_teste()
+    api = api_de(empresa_a, Perfil.EMISSOR)
+
+    criada = api.post(
+        NOTAS,
+        {
+            "tomador": tomador.pk,
+            "servico": servico_ep.pk,
+            "competencia": "2026-10-01",
+            "valores": {"servico": "1500.00"},
+            "codigo_municipio_prestacao": SAO_PAULO,
+        },
+    )
+
+    assert criada.status_code == 201, criada.json()
+    complementos = criada.json()["complementos"]
+    assert complementos["municipio_prestacao_nota"] is None
+    assert complementos["local_prestacao"] == {"codigo": EMISSOR, "origem": "emissor"}
