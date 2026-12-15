@@ -848,6 +848,51 @@ describe('Emissão guiada', () => {
         ).toBe('')
       })
 
+      it('preserva o município da prestação do rascunho quando a lista de serviços falha ou não contém o serviço', async () => {
+        const BALSAS = { codigo: '2101400', nome: 'Balsas', uf: 'MA' }
+        const PALMAS = { codigo: '1721000', nome: 'Palmas', uf: 'TO' }
+        const { chamadas } = abrirRascunho(
+          {
+            ibs_cbs: null,
+            ibs_cbs_nota: null,
+            ibs_cbs_modelo: null,
+            municipio_prestacao_nota: '1721000',
+            municipio_prestacao_modelo: null,
+          },
+          {
+            [`GET ${NOTAS}prontidao/`]: { status: 200, dados: { ...PRONTA.dados, municipio_prestacao_padrao: '2101400' } },
+            'GET /api/cadastros/municipios/': (chamada) => ({
+              status: 200,
+              dados: chamada.url.includes('codigo=1721000') ? [PALMAS] : [BALSAS],
+            }),
+            'GET /api/cadastros/servicos/': { status: 500, dados: { detalhe: 'Falha temporária.' } },
+            [`PATCH ${NOTAS}9/`]: rascunho({
+              ibs_cbs: null,
+              ibs_cbs_nota: null,
+              ibs_cbs_modelo: null,
+              municipio_prestacao_nota: '1721000',
+              municipio_prestacao_modelo: null,
+            }),
+          },
+        )
+
+        const campoTravado = await screen.findByLabelText('Município da prestação')
+        expect(campoTravado).toBeDisabled()
+        await waitFor(() => expect(campoTravado).toHaveValue('Palmas/TO (IBGE 1721000)'))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
+        expect(chamadas.find((c) => c.caminho === `${NOTAS}previa/`).corpo.codigo_municipio_prestacao).toBe('1721000')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+        await waitFor(() =>
+          expect(chamadas.some((c) => c.metodo === 'PATCH' && c.caminho === `${NOTAS}9/`)).toBe(true),
+        )
+        expect(
+          chamadas.find((c) => c.metodo === 'PATCH' && c.caminho === `${NOTAS}9/`).corpo.codigo_municipio_prestacao,
+        ).toBe('1721000')
+      })
+
       it('a conferência do rascunho informa qual é o rascunho (vale o que o modelo dele definia)', async () => {
         const { chamadas } = abrirRascunho({ ibs_cbs: null, ibs_cbs_nota: null, ibs_cbs_modelo: null })
         await screen.findByLabelText('Ajustar o indicador da operação (IBS/CBS)')

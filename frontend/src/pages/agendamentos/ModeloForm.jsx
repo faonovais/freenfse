@@ -101,7 +101,7 @@ function formularioDe(m) {
   }
 }
 
-function corpoDe(f, permiteEditarMunicipioPrestacao = false) {
+function corpoDe(f, limparMunicipioPrestacao = false) {
   const numero = (valor) => {
     const limpo = desmascararDecimal(valor)
     return limpo === '' ? null : limpo
@@ -131,7 +131,7 @@ function corpoDe(f, permiteEditarMunicipioPrestacao = false) {
     email_copias_fixas: f.copias_proprias ? comoLista(f.email_copias) : null,
     ibs_cbs_indicador_operacao: apenasDigitos(f.ibs_indicador, 6),
     ibs_cbs_indicador_destinatario: f.ibs_destinatario === '' ? null : Number(f.ibs_destinatario),
-    codigo_municipio_prestacao: permiteEditarMunicipioPrestacao ? f.municipio_prestacao : '',
+    codigo_municipio_prestacao: limparMunicipioPrestacao ? '' : f.municipio_prestacao,
     destinatario: f.destinatario,
   }
 }
@@ -260,6 +260,7 @@ export default function ModeloForm() {
 
   const servicoEscolhido = useMemo(() => servicos.find((s) => s.id === f.servico), [servicos, f.servico])
   const permiteEditarMunicipioPrestacao = servicoEscolhido?.regra_incidencia === 'LP'
+  const servicoConhecidoNaoLp = Boolean(servicoEscolhido && servicoEscolhido.regra_incidencia !== 'LP')
 
   const mudar = (campo) => (evento) => setF((atual) => ({ ...atual, [campo]: evento.target.value }))
   const alterarCampo = (campo) => (valor) => {
@@ -267,7 +268,7 @@ export default function ModeloForm() {
       const proximo = { ...atual, [campo]: valor }
       if (campo === 'servico') {
         const selecionado = servicos.find((s) => s.id === valor)
-        if (selecionado?.regra_incidencia !== 'LP') proximo.municipio_prestacao = ''
+        if (!valor || (selecionado && selecionado.regra_incidencia !== 'LP')) proximo.municipio_prestacao = ''
       }
       return proximo
     })
@@ -289,7 +290,7 @@ export default function ModeloForm() {
     setErros({})
     setErroGeral('')
     setSalvando(true)
-    const corpo = corpoDe(f, permiteEditarMunicipioPrestacao)
+    const corpo = corpoDe(f, servicoConhecidoNaoLp)
     const resposta = id ? await api.alterar(id, corpo) : await api.criar(corpo)
     setSalvando(false)
     if (!resposta.ok) {
@@ -494,7 +495,7 @@ export default function ModeloForm() {
                 <section aria-label="Município da prestação do modelo" className="space-y-2 text-sm">
                   <SeletorMunicipio
                     rotulo="Município da prestação"
-                    valor={permiteEditarMunicipioPrestacao ? f.municipio_prestacao : ''}
+                    valor={servicoConhecidoNaoLp ? '' : f.municipio_prestacao}
                     aoMudar={(codigo) => setF((atual) => ({ ...atual, municipio_prestacao: codigo }))}
                     desabilitado={!permiteEditarMunicipioPrestacao}
                     erro={erros.codigo_municipio_prestacao}

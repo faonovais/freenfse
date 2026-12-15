@@ -701,6 +701,26 @@ describe('Formulário do modelo', () => {
       expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '' })
     })
 
+    it('preserva o município da prestação ao editar modelo cujo serviço não está na lista de ativos', async () => {
+      const { chamadas } = abrirModelo(
+        { ...MODELO, codigo_municipio_prestacao: '1721000' },
+        {
+          'GET /api/cadastros/servicos/': {
+            status: 200,
+            dados: [{ ...SERVICOS[0], id: 99, nome: 'Outro serviço', regra_incidencia: 'EP' }],
+          },
+        },
+      )
+      fireEvent.change(await screen.findByLabelText('Nome do modelo'), { target: { value: 'Mensalidade ajustada' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
+
+      const campoTravado = await screen.findByLabelText('Município da prestação')
+      expect(campoTravado).toBeDisabled()
+      await waitFor(() => expect(campoTravado).toHaveValue('Palmas/TO (IBGE 1721000)'))
+
+      expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '1721000' })
+    })
+
     it('mostra o erro do município ao lado do campo', async () => {
       const { chamadas } = abrirModelo(MODELO, {
         [`PATCH ${B}/modelos/1/`]: { status: 400, dados: { codigo_municipio_prestacao: 'Município com o código IBGE 9999999 não encontrado.' } },

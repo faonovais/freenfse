@@ -86,7 +86,7 @@ function ibsCbsDe(f) {
 }
 
 /** Corpo da API: campos numéricos vazios vão como nulos. */
-function corpoDe(f, modeloId = null, indDestEfetivo = 0, permiteEditarMunicipioPrestacao = false) {
+function corpoDe(f, modeloId = null, indDestEfetivo = 0, limparMunicipioPrestacao = false) {
   const numero = (valor) => {
     const limpo = desmascararDecimal(valor)
     return limpo === '' ? null : limpo
@@ -107,7 +107,7 @@ function corpoDe(f, modeloId = null, indDestEfetivo = 0, permiteEditarMunicipioP
     informacoes_complementares: f.informacoes,
     percentual_total_tributos_simples: numero(f.percentual_simples),
     ibs_cbs: ibsCbsDe(f),
-    codigo_municipio_prestacao: permiteEditarMunicipioPrestacao ? f.municipio_prestacao : '',
+    codigo_municipio_prestacao: limparMunicipioPrestacao ? '' : f.municipio_prestacao,
     destinatario: indDestEfetivo === 1 ? f.destinatario : null,
   }
 }
@@ -459,6 +459,7 @@ export default function NotaForm() {
 
   const servicoEscolhido = useMemo(() => servicos.find((s) => s.id === f.servico), [servicos, f.servico])
   const permiteEditarMunicipioPrestacao = servicoEscolhido?.regra_incidencia === 'LP'
+  const servicoConhecidoNaoLp = Boolean(servicoEscolhido && servicoEscolhido.regra_incidencia !== 'LP')
   // O destinatário só é pedido quando ele é outra pessoa: indDest = 1, escolhido aqui ou herdado.
   const indDestEfetivo = f.indicador_destinatario !== '' ? Number(f.indicador_destinatario) : destinatarioHerdado
   const indicadorHerdado = doModelo.codigo_indicador_operacao || servicoEscolhido?.codigo_indicador_operacao || ''
@@ -474,7 +475,7 @@ export default function NotaForm() {
       if (campo === 'servico') {
         const selecionado = servicos.find((s) => s.id === valor)
         proximo.discriminacao = selecionado?.descricao ?? ''
-        if (selecionado?.regra_incidencia !== 'LP') proximo.municipio_prestacao = ''
+        if (!valor || (selecionado && selecionado.regra_incidencia !== 'LP')) proximo.municipio_prestacao = ''
       }
       return proximo
     })
@@ -485,7 +486,7 @@ export default function NotaForm() {
     setErros({})
     setErroGeral('')
     const corpo = {
-      ...corpoDe(f, !id ? modeloId : null, indDestEfetivo, permiteEditarMunicipioPrestacao),
+      ...corpoDe(f, !id ? modeloId : null, indDestEfetivo, servicoConhecidoNaoLp),
       rascunho: id ? Number(id) : null,
     }
     const resposta = await acao(corpo)
@@ -515,7 +516,7 @@ export default function NotaForm() {
 
   /** Grava (cria ou corrige) o rascunho e devolve o id, ou `null` com o erro na tela. */
   async function gravar() {
-    const corpo = corpoDe(f, !id ? modeloId : null, indDestEfetivo, permiteEditarMunicipioPrestacao)
+    const corpo = corpoDe(f, !id ? modeloId : null, indDestEfetivo, servicoConhecidoNaoLp)
     const resposta = id ? await notas.alterar(id, corpo) : await notas.criar(corpo)
     if (!resposta.ok) {
       setErros(errosPorCampo(resposta))
@@ -710,17 +711,17 @@ export default function NotaForm() {
           </div>
           <SeletorMunicipio
             rotulo="Município da prestação"
-            valor={permiteEditarMunicipioPrestacao ? f.municipio_prestacao : ''}
+            valor={servicoConhecidoNaoLp ? '' : f.municipio_prestacao}
             aoMudar={escolher('municipio_prestacao')}
             desabilitado={!permiteEditarMunicipioPrestacao}
             erro={erros.codigo_municipio_prestacao}
             padrao={
-              permiteEditarMunicipioPrestacao
-                ? municipioDoModelo || prontidao?.municipio_prestacao_padrao || null
-                : prontidao?.municipio_prestacao_padrao || null
+              servicoConhecidoNaoLp
+                ? prontidao?.municipio_prestacao_padrao || null
+                : municipioDoModelo || prontidao?.municipio_prestacao_padrao || null
             }
             textoDoPadrao={
-              permiteEditarMunicipioPrestacao && municipioDoModelo
+              !servicoConhecidoNaoLp && municipioDoModelo
                 ? 'Em branco, vale o do modelo'
                 : 'Em branco, vale o município do emissor'
             }
