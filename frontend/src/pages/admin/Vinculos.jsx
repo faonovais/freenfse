@@ -86,28 +86,22 @@ function FormVinculo({ vinculo, usuariosLista, empresasLista, regras, aoSalvar, 
 
       {novo ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="text-sm">
-            Usuário
-            <SelectBusca
-              rotulo="Usuário"
-              opcoes={usuariosLista.map((item) => ({ valor: item.id, rotulo: item.email, detalhe: item.nome }))}
-              valor={usuario}
-              aoMudar={setUsuario}
-            />
-          </div>
-          <div className="text-sm">
-            Empresa
-            <SelectBusca
-              rotulo="Empresa"
-              opcoes={empresasLista.map((item) => ({
-                valor: item.id,
-                rotulo: item.razao_social,
-                detalhe: item.cnpj_formatado,
-              }))}
-              valor={empresa}
-              aoMudar={setEmpresa}
-            />
-          </div>
+          <SelectBusca
+            rotulo="Usuário"
+            opcoes={usuariosLista.map((item) => ({ valor: item.id, rotulo: item.email, detalhe: item.nome }))}
+            valor={usuario}
+            aoMudar={setUsuario}
+          />
+          <SelectBusca
+            rotulo="Empresa"
+            opcoes={empresasLista.map((item) => ({
+              valor: item.id,
+              rotulo: item.razao_social,
+              detalhe: item.cnpj_formatado,
+            }))}
+            valor={empresa}
+            aoMudar={setEmpresa}
+          />
         </div>
       ) : (
         <p className="text-sm">
@@ -140,6 +134,7 @@ function FormVinculo({ vinculo, usuariosLista, empresasLista, regras, aoSalvar, 
         </span>
         <SelectMultiBusca
           rotulo="Permissões extras"
+          ocultarRotulo
           placeholder="Nenhuma"
           opcoes={opcoesDePermissoes(catalogoExtras)}
           valores={extras}
@@ -156,6 +151,7 @@ function FormVinculo({ vinculo, usuariosLista, empresasLista, regras, aoSalvar, 
         </span>
         <SelectMultiBusca
           rotulo="Permissões removidas"
+          ocultarRotulo
           placeholder="Nenhuma"
           opcoes={opcoesDePermissoes(catalogoRemocao)}
           valores={removidas}
@@ -250,8 +246,7 @@ export default function Vinculos() {
         Define o que cada usuário pode fazer em cada empresa. Sem vínculo ativo, o acesso à empresa é negado.
       </p>
 
-      <div className="mt-4 w-72 max-w-full text-sm">
-        Filtrar por empresa
+      <div className="mt-4 w-72 max-w-full">
         <SelectBusca
           rotulo="Filtrar por empresa"
           placeholder="Todas as empresas"

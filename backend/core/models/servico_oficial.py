@@ -1,9 +1,21 @@
-"""Cadastro oficial de serviços (LC 116 + NBS + IBS/CBS) compartilhado entre empresas."""
+"""Cadastro oficial de serviços (CNAE + LC 116 + NBS + IBS/CBS) compartilhado entre empresas."""
 
 import re
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import F, Value
+from django.db.models.functions import NullIf
+
+from core import cnaes
+
+_ORDENACAO_SERVICO_OFICIAL = (
+    NullIf(F("codigo_cnae"), Value("")).asc(nulls_last=True),
+    "codigo_tributacao_nacional",
+    "nbs",
+    "c_class_trib",
+    "codigo_indicador_operacao",
+)
 
 
 def _apenas_digitos(valor):
@@ -11,8 +23,12 @@ def _apenas_digitos(valor):
 
 
 class ServicoOficial(models.Model):
-    """Combinação oficial validada de LC 116, NBS, CST, cClassTrib e cIndOp."""
+    """Combinação oficial validada de CNAE, LC 116, NBS, CST, cClassTrib e cIndOp."""
 
+    ORDENACAO = _ORDENACAO_SERVICO_OFICIAL
+
+    codigo_cnae = models.CharField("CNAE", max_length=7, default="")
+    descricao_cnae = models.CharField("descrição do CNAE", max_length=300, blank=True)
     codigo_tributacao_nacional = models.CharField("código de tributação nacional", max_length=6)
     descricao_item_lc116 = models.CharField("descrição do item LC 116", max_length=500, blank=True)
     nbs = models.CharField("NBS", max_length=9)
@@ -30,15 +46,11 @@ class ServicoOficial(models.Model):
     class Meta:
         verbose_name = "serviço oficial"
         verbose_name_plural = "serviços oficiais"
-        ordering = [
-            "codigo_tributacao_nacional",
-            "nbs",
-            "c_class_trib",
-            "codigo_indicador_operacao",
-        ]
+        ordering = list(_ORDENACAO_SERVICO_OFICIAL)
         constraints = [
             models.UniqueConstraint(
                 fields=[
+                    "codigo_cnae",
                     "codigo_tributacao_nacional",
                     "nbs",
                     "cst_ibs_cbs",
@@ -51,15 +63,27 @@ class ServicoOficial(models.Model):
 
     def __str__(self):
         return (
+            f"CNAE {self.cnae_formatado or self.codigo_cnae} / "
             f"{self.codigo_tributacao_nacional} / NBS {self.nbs} / "
             f"cClassTrib {self.c_class_trib} / cIndOp {self.codigo_indicador_operacao}"
         )
+
+    @property
+    def cnae_formatado(self):
+        """CNAE no formato 0000-0/00."""
+        return cnaes.formatar_cnae(self.codigo_cnae)
 
     def clean(self):
         """Normaliza os códigos e valida a combinação contra as referências oficiais."""
         from fiscal.referencias import classificacao, incidencia, indop, local_fornecimento
 
         erros = {}
+        self.codigo_cnae = cnaes.normalizar_cnae(self.codigo_cnae)
+        try:
+            cnaes.validar_codigo_cnae(self.codigo_cnae)
+        except ValidationError as erro:
+            erros["codigo_cnae"] = erro.messages[0]
+
         self.codigo_tributacao_nacional = _apenas_digitos(self.codigo_tributacao_nacional)
         self.nbs = _apenas_digitos(self.nbs)
         self.cst_ibs_cbs = _apenas_digitos(self.cst_ibs_cbs)
@@ -112,6 +136,9 @@ class ServicoOficial(models.Model):
 
         if erros:
             raise ValidationError(erros)
+
+        registro_cnae = cnaes.obter(self.codigo_cnae)
+        self.descricao_cnae = (registro_cnae["descricao"] if registro_cnae else "")[:300]
 
         regras_incidencia = {
             _apenas_digitos(codigo): regra for codigo, regra in incidencia.todas_as_regras().items()

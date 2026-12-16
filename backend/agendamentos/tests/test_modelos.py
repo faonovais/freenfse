@@ -366,3 +366,36 @@ def test_modelo_sem_sobreposicao_deixa_tudo_para_a_empresa(empresa_pronta, respo
         envio_email.configuracao_efetiva(configuracao, nota)["anexar_pdf"]
         == configuracao.anexar_pdf
     )
+
+
+def test_discriminacao_servico_do_modelo_renderiza_variaveis_sem_alterar_cadastro(
+    empresa_pronta, responsavel
+):
+    modelo = criar_modelo()
+    modelo.complementos = {
+        **(modelo.complementos or {}),
+        "discriminacao_servico": "Consultoria técnica referente a {competencia}.",
+    }
+    modelo.save()
+    descricao_original = modelo.servico.descricao
+
+    nota = modelos.gerar_rascunho(modelo, usuario=responsavel, data_execucao=EXECUCAO)
+
+    assert nota.servico["descricao"] == "Consultoria técnica referente a 11/2026."
+    modelo.servico.refresh_from_db()
+    assert modelo.servico.descricao == descricao_original
+
+
+def test_discriminacao_servico_em_branco_herda_do_servico_e_variavel_invalida_e_apontada(
+    empresa_pronta, responsavel
+):
+    modelo = criar_modelo()
+    nota = modelos.gerar_rascunho(modelo, usuario=responsavel, data_execucao=EXECUCAO)
+    assert nota.servico["descricao"] == modelo.servico.descricao
+
+    modelo.complementos = {
+        **(modelo.complementos or {}),
+        "discriminacao_servico": "Serviço {inexistente}",
+    }
+    erros = modelos.validar_modelo(modelo, hoje=EXECUCAO, com_geracao=False)
+    assert "discriminacao_servico" in erros

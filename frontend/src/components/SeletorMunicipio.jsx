@@ -18,12 +18,15 @@ export default function SeletorMunicipio({
   erro,
   dica,
   obrigatorio = false,
+  desabilitado = false,
   padrao = null,
   textoDoPadrao = 'Padrão',
+  apiMunicipios = municipios,
 }) {
   const id = useId()
   const idMensagem = `${id}-mensagem`
   const [escolhido, setEscolhido] = useState(null)
+  const [padraoResolvido, setPadraoResolvido] = useState(null)
   const [busca, setBusca] = useState('')
   const [resultados, setResultados] = useState([])
   const [aberto, setAberto] = useState(false)
@@ -36,19 +39,30 @@ export default function SeletorMunicipio({
       setEscolhido(null)
       return undefined
     }
-    municipios.obterPorCodigo(valor).then((resposta) => {
+    apiMunicipios.obterPorCodigo(valor).then((resposta) => {
       if (ativo && resposta.ok && resposta.dados.length > 0) setEscolhido(resposta.dados[0])
     })
     return () => {
       ativo = false
     }
-  }, [valor])
+  }, [valor, apiMunicipios])
 
   useEffect(() => {
-    if (busca.trim().length < 2) return undefined
+    if (!desabilitado || valor || !padrao) return undefined
+    let ativo = true
+    apiMunicipios.obterPorCodigo(padrao).then((resposta) => {
+      if (ativo && resposta.ok && resposta.dados.length > 0) setPadraoResolvido(resposta.dados[0])
+    })
+    return () => {
+      ativo = false
+    }
+  }, [desabilitado, valor, padrao, apiMunicipios])
+
+  useEffect(() => {
+    if (desabilitado || busca.trim().length < 2) return undefined
     let ativo = true
     const temporizador = setTimeout(() => {
-      municipios.buscar(busca.trim()).then((resposta) => {
+      apiMunicipios.buscar(busca.trim()).then((resposta) => {
         if (ativo) setResultados(resposta.ok ? resposta.dados : [])
       })
     }, ESPERA_DA_BUSCA_MS)
@@ -56,7 +70,7 @@ export default function SeletorMunicipio({
       ativo = false
       clearTimeout(temporizador)
     }
-  }, [busca])
+  }, [busca, apiMunicipios, desabilitado])
 
   function escolher(municipio) {
     setEscolhido(municipio)
@@ -66,9 +80,51 @@ export default function SeletorMunicipio({
     aoMudar(municipio.codigo)
   }
 
+  const municipioPadraoAtual = padraoResolvido?.codigo === padrao ? padraoResolvido : null
+  const municipioDesabilitado = valor ? escolhido : municipioPadraoAtual
+  const codigoDesabilitado = valor || padrao
+  const textoDesabilitado = municipioDesabilitado
+    ? `${municipioDesabilitado.nome}/${municipioDesabilitado.uf} (IBGE ${municipioDesabilitado.codigo})`
+    : codigoDesabilitado
+      ? `IBGE ${codigoDesabilitado}`
+      : '—'
+
+  const rotuloComAsterisco = (
+    <div>
+      <label htmlFor={id}>{rotulo}</label>
+      {obrigatorio && (
+        <span aria-hidden="true" className="ml-0.5 text-estado-erro">
+          *
+        </span>
+      )}
+    </div>
+  )
+
+  if (desabilitado) {
+    return (
+      <div className="text-sm">
+        {rotuloComAsterisco}
+        <input
+          id={id}
+          type="text"
+          disabled
+          readOnly
+          aria-describedby={erro || dica ? idMensagem : undefined}
+          className="campo mt-1 cursor-not-allowed opacity-75"
+          value={textoDesabilitado}
+        />
+        {(erro || dica) && (
+          <p id={idMensagem} className={`mt-1 text-xs ${erro ? 'text-estado-erro' : 'text-gray-600 dark:text-gray-400'}`}>
+            {erro || dica}
+          </p>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="relative text-sm">
-      <label htmlFor={id}>{rotulo}</label>
+      {rotuloComAsterisco}
       <input
         id={id}
         role="combobox"

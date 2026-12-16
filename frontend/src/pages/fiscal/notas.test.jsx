@@ -155,7 +155,17 @@ describe('Emissão guiada', () => {
   }
   const SERVICOS = {
     status: 200,
-    dados: [{ id: 3, nome: 'Consultoria', codigo_tributacao_nacional: '170101', aliquota_iss: '2.00', iss_retido: false, cst_ibs_cbs: '' }],
+    dados: [
+      {
+        id: 3,
+        nome: 'Consultoria',
+        descricao: 'Consultoria em gestão agrícola.',
+        codigo_tributacao_nacional: '170101',
+        aliquota_iss: '2.00',
+        iss_retido: false,
+        cst_ibs_cbs: '',
+      },
+    ],
   }
   const PREVIA = {
     status: 200,
@@ -176,7 +186,7 @@ describe('Emissão guiada', () => {
   const preencher = async () => {
     fireEvent.click(await screen.findByRole('combobox', { name: 'Tomador' }))
     fireEvent.mouseDown(await screen.findByRole('option', { name: /TOMADOR FICTICIO LTDA/ }))
-    fireEvent.click(await screen.findByRole('combobox', { name: 'Serviço' }))
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Linha de serviço' }))
     fireEvent.mouseDown(await screen.findByRole('option', { name: /Consultoria/ }))
     fireEvent.change(screen.getByLabelText('Valor do serviço (R$)'), { target: { value: '1500.00' } })
   }
@@ -198,7 +208,7 @@ describe('Emissão guiada', () => {
 
   it('só oferece serviços vigentes na competência escolhida', async () => {
     const { chamadas } = abrir('/fiscal/notas/nova', rotas())
-    await screen.findByRole('combobox', { name: 'Serviço' })
+    await screen.findByRole('combobox', { name: 'Linha de serviço' })
 
     fireEvent.change(screen.getByLabelText('Competência'), { target: { value: '2026-03-01' } })
 
@@ -206,6 +216,21 @@ describe('Emissão guiada', () => {
       const urls = chamadas.filter((c) => c.caminho === '/api/cadastros/servicos/').map((c) => c.url)
       expect(urls.at(-1)).toContain('vigente_em=2026-03-01')
     })
+  })
+
+  it('preenche a Discriminação do serviço automaticamente ao selecionar a linha de serviço e permite editar', async () => {
+    const { chamadas } = abrir('/fiscal/notas/nova', rotas({ [`POST ${NOTAS}previa/`]: PREVIA }))
+    await preencher()
+
+    const campoDiscriminacao = screen.getByLabelText('Discriminação do serviço')
+    expect(campoDiscriminacao).toHaveValue('Consultoria em gestão agrícola.')
+
+    fireEvent.change(campoDiscriminacao, { target: { value: 'Consultoria personalizada de outubro' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+
+    await screen.findByRole('region', { name: 'Conferência da nota' })
+    const corpo = chamadas.find((c) => c.caminho === `${NOTAS}previa/`).corpo
+    expect(corpo.discriminacao_servico).toBe('Consultoria personalizada de outubro')
   })
 
   it('confere a nota antes de enviar, com o cálculo e os avisos', async () => {
@@ -220,7 +245,7 @@ describe('Emissão guiada', () => {
     expect(within(conferencia).getByText('NT 009 v1.01')).toBeInTheDocument()
     expect(screen.getByText('A competência é de outro mês. Confira se é isso mesmo.')).toBeInTheDocument()
     const corpo = chamadas.find((c) => c.caminho === `${NOTAS}previa/`).corpo
-    expect(corpo).toMatchObject({ tomador: 4, servico: 3, valores: { servico: '1500.00', desconto_incondicionado: null } })
+    expect(corpo).toMatchObject({ tomador: 4, servico: 3, discriminacao_servico: 'Consultoria em gestão agrícola.', valores: { servico: '1500.00', desconto_incondicionado: null } })
     expect(chamadas.some((c) => c.metodo === 'POST' && c.caminho === NOTAS)).toBe(false) // a prévia não grava
   })
 
@@ -346,13 +371,14 @@ describe('Emissão guiada', () => {
       expect(linha).toHaveTextContent('destinatário é outra pessoa (ajuste desta nota)')
     })
 
-    it('o destinatário em branco herda; escolher "Sim" explicitamente é um ajuste da nota', async () => {
+    it('marca explicitamente Sim ou Não conforme o padrão, sem opção Herdar; mudar para Sim envia ajuste na nota', async () => {
       const { chamadas } = abrirComServico()
       await preencher()
       const select = screen.getByLabelText('O destinatário é o próprio tomador?')
-      expect(select).toHaveValue('') // herdar
-      expect(within(select).getByRole('option', { name: 'Herdar (da empresa: sim)' })).toBeInTheDocument()
+      expect(select).toHaveValue('0')
+      expect(within(select).queryByRole('option', { name: /Herdar/ })).not.toBeInTheDocument()
 
+      fireEvent.change(select, { target: { value: '1' } })
       fireEvent.change(select, { target: { value: '0' } })
       fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
       await screen.findByRole('region', { name: 'Conferência da nota' })
@@ -381,14 +407,14 @@ describe('Emissão guiada', () => {
       const escolherOutraPessoa = () =>
         fireEvent.change(screen.getByLabelText('O destinatário é o próprio tomador?'), { target: { value: '1' } })
 
-      it('com o destinatário sendo o próprio tomador, a escolha do destinatário não aparece', async () => {
+      it('com o destinatário sendo o próprio tomador, a escolha de quem recebe o serviço não aparece', async () => {
         abrirComServico(DOIS)
         await preencher()
 
-        expect(screen.queryByRole('combobox', { name: 'Destinatário' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('combobox', { name: 'Quem recebe o serviço' })).not.toBeInTheDocument()
       })
 
-      it('"Não" mostra o seletor, que é obrigatório, e o envio leva a pessoa escolhida', async () => {
+      it('"Não" mostra o seletor Quem recebe o serviço, que é obrigatório, e o envio leva a pessoa escolhida', async () => {
         const previa = previaCom(COM_DESTINATARIO)
         previa.dados.complementos.destinatario = {
           pessoa: 5, origem: 'nota', dados: { nome: 'DESTINATARIO FICTICIO LTDA', documento: '05423960000170' },
@@ -397,7 +423,7 @@ describe('Emissão guiada', () => {
         await preencher()
         escolherOutraPessoa()
 
-        fireEvent.click(await screen.findByRole('combobox', { name: 'Destinatário' }))
+        fireEvent.click(await screen.findByRole('combobox', { name: 'Quem recebe o serviço' }))
         fireEvent.mouseDown(await screen.findByRole('option', { name: /DESTINATARIO FICTICIO LTDA/ }))
         fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
 
@@ -426,11 +452,11 @@ describe('Emissão guiada', () => {
         abrirComServico(DOIS)
         await preencher()
         escolherOutraPessoa()
-        expect(await screen.findByRole('combobox', { name: 'Destinatário' })).toBeInTheDocument()
+        expect(await screen.findByRole('combobox', { name: 'Quem recebe o serviço' })).toBeInTheDocument()
 
         fireEvent.change(screen.getByLabelText('O destinatário é o próprio tomador?'), { target: { value: '0' } })
 
-        expect(screen.queryByRole('combobox', { name: 'Destinatário' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('combobox', { name: 'Quem recebe o serviço' })).not.toBeInTheDocument()
       })
     })
 
@@ -553,33 +579,67 @@ describe('Emissão guiada', () => {
           return { status: 200, dados: [] }
         },
       }
+      const SERVICO_LP = { status: 200, dados: [{ ...COM_CLASSIFICACAO.dados[0], regra_incidencia: 'LP' }] }
       const abrirComMunicipio = (extras = {}, rota = '/fiscal/notas/nova') =>
-        abrirComServico({ [`GET ${NOTAS}prontidao/`]: PRONTA_COM_EMISSOR, ...municipios, ...extras }, rota)
+        abrirComServico(
+          { [`GET ${NOTAS}prontidao/`]: PRONTA_COM_EMISSOR, 'GET /api/cadastros/servicos/': SERVICO_LP, ...municipios, ...extras },
+          rota,
+        )
       const corpoDaPrevia = (chamadas) => chamadas.find((c) => c.caminho === `${NOTAS}previa/`).corpo
 
       it('em branco, diz que vale o município do emissor e o envia vazio (herda)', async () => {
         const { chamadas } = abrirComMunicipio()
 
+        await preencher()
         expect(await screen.findByText(/Em branco, vale o município do emissor/)).toBeInTheDocument()
         expect(await screen.findByText('Balsas/MA')).toBeInTheDocument()
-        await conferir()
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
 
         expect(corpoDaPrevia(chamadas).codigo_municipio_prestacao).toBe('')
       })
 
       it('escolhendo outro município, ele vai no corpo e "Voltar ao padrão" o devolve em branco', async () => {
         const { chamadas } = abrirComMunicipio()
+        await preencher()
         const campo = await screen.findByRole('combobox', { name: 'Município da prestação' })
         fireEvent.change(campo, { target: { value: 'pal' } })
         fireEvent.mouseDown(await screen.findByRole('option', { name: /Palmas\/TO/ }))
 
-        await conferir()
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
         expect(corpoDaPrevia(chamadas).codigo_municipio_prestacao).toBe('1721000')
 
         fireEvent.click(screen.getByRole('button', { name: 'Voltar ao padrão' }))
         fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
         await waitFor(() => expect(chamadas.filter((c) => c.caminho === `${NOTAS}previa/`)).toHaveLength(2))
         expect(chamadas.filter((c) => c.caminho === `${NOTAS}previa/`)[1].corpo.codigo_municipio_prestacao).toBe('')
+      })
+
+      it('em serviço sem incidência LP, exibe o município padrão desabilitado e limpa eventual override ao trocar de serviço', async () => {
+        const SERVICOS_MISTOS = {
+          status: 200,
+          dados: [
+            { ...COM_CLASSIFICACAO.dados[0], id: 3, nome: 'Consultoria LP', regra_incidencia: 'LP' },
+            { ...COM_CLASSIFICACAO.dados[0], id: 4, nome: 'Assessoria EP', regra_incidencia: 'EP' },
+          ],
+        }
+        const { chamadas } = abrirComMunicipio({ 'GET /api/cadastros/servicos/': SERVICOS_MISTOS })
+        await preencher()
+        const campoLp = await screen.findByRole('combobox', { name: 'Município da prestação' })
+        fireEvent.change(campoLp, { target: { value: 'pal' } })
+        fireEvent.mouseDown(await screen.findByRole('option', { name: /Palmas\/TO/ }))
+
+        fireEvent.click(screen.getByRole('combobox', { name: 'Linha de serviço' }))
+        fireEvent.mouseDown(await screen.findByRole('option', { name: /Assessoria EP/ }))
+
+        const campoTravado = screen.getByLabelText('Município da prestação')
+        expect(campoTravado).toBeDisabled()
+        await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
+        expect(corpoDaPrevia(chamadas).codigo_municipio_prestacao).toBe('')
       })
 
       it('a conferência mostra o município da prestação e de onde ele veio', async () => {
@@ -618,6 +678,52 @@ describe('Emissão guiada', () => {
 
         expect(await screen.findByText('Município com o código IBGE 9999999 não encontrado.')).toBeInTheDocument()
       })
+
+      it('modelo resolvido para serviço EP por competência limpa município da prestação e envia vazio', async () => {
+        const MODELO_LP = {
+          id: 15,
+          nome: 'Modelo vigente por competência',
+          ativo: true,
+          tomador: 4,
+          tomador_nome: 'TOMADOR FICTICIO LTDA',
+          servico: 3,
+          servico_nome: 'Consultoria',
+          valores: { servico: '1500.00' },
+          discriminacao_servico: 'Consultoria.',
+          informacoes_complementares: '',
+          competencia_padrao: 'mes_da_execucao',
+          ibs_cbs_indicador_operacao: '',
+          ibs_cbs_indicador_destinatario: null,
+          codigo_municipio_prestacao: '1721000',
+          destinatario: null,
+        }
+        const { chamadas } = abrirComMunicipio({
+          'GET /api/agendamentos/modelos/': { status: 200, dados: [MODELO_LP] },
+          'GET /api/cadastros/servicos/': (chamada) => ({
+            status: 200,
+            dados: chamada.url.includes('2026-09-01')
+              ? [{ ...COM_CLASSIFICACAO.dados[0], id: 30, nome: 'Consultoria', regra_incidencia: 'EP' }]
+              : [{ ...COM_CLASSIFICACAO.dados[0], id: 3, nome: 'Consultoria', regra_incidencia: 'LP' }],
+          }),
+        })
+
+        fireEvent.click(await screen.findByRole('combobox', { name: 'Usar modelo de NFS-e' }))
+        fireEvent.mouseDown(await screen.findByRole('option', { name: /Modelo vigente por competência/ }))
+
+        const campoLp = await screen.findByRole('combobox', { name: 'Município da prestação' })
+        fireEvent.change(campoLp, { target: { value: 'pal' } })
+        fireEvent.mouseDown(await screen.findByRole('option', { name: /Palmas\/TO/ }))
+
+        fireEvent.change(screen.getByLabelText('Competência'), { target: { value: '2026-09-01' } })
+
+        const campoTravado = await screen.findByLabelText('Município da prestação')
+        await waitFor(() => expect(campoTravado).toBeDisabled())
+        await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
+        expect(corpoDaPrevia(chamadas).codigo_municipio_prestacao).toBe('')
+      })
     })
 
     describe('ao corrigir um rascunho', () => {
@@ -626,7 +732,7 @@ describe('Emissão guiada', () => {
       const abrirRascunho = (complementos, extras = {}) =>
         abrirComServico({ [`GET ${NOTAS}9/`]: rascunho(complementos), ...extras }, '/fiscal/notas/9/editar')
 
-      it('só o que a PRÓPRIA nota ajustou volta preenchido; o que veio do modelo ou do serviço volta em branco', async () => {
+      it('só o que a PRÓPRIA nota ajustou volta preenchido no cIndOp e o destinatário mostra o valor herdado explicitamente', async () => {
         abrirRascunho({
           ibs_cbs: { codigo_indicador_operacao: '050101', indicador_destinatario: 1, origens: { codigo_indicador_operacao: 'modelo', indicador_destinatario: 'modelo' } },
           ibs_cbs_modelo: { codigo_indicador_operacao: '050101', indicador_destinatario: 1 },
@@ -635,11 +741,12 @@ describe('Emissão guiada', () => {
 
         const campo = await screen.findByLabelText('Ajustar o indicador da operação (IBS/CBS)')
 
-        await waitFor(() => expect(screen.getByLabelText('O destinatário é o próprio tomador?')).toHaveValue(''))
+        await waitFor(() => expect(screen.getByLabelText('O destinatário é o próprio tomador?')).toHaveValue('1'))
         expect(campo).toHaveValue('')
         // As dicas dizem de onde vem o valor herdado: do modelo do rascunho.
         expect(screen.getByText(/Em branco: vale o do modelo \(050101\)/)).toBeInTheDocument()
-        expect(screen.getByRole('option', { name: 'Herdar (do modelo: não)' })).toBeInTheDocument()
+        expect(screen.queryByRole('option', { name: /Herdar/ })).not.toBeInTheDocument()
+        expect(screen.getByRole('combobox', { name: 'Quem recebe o serviço' })).toBeInTheDocument()
       })
 
       it('o ajuste de indicador e de destinatário da nota volta preenchido', async () => {
@@ -672,6 +779,10 @@ describe('Emissão guiada', () => {
               ? [{ codigo: '1721000', nome: 'Palmas', uf: 'TO' }]
               : [{ codigo: '2101400', nome: 'Balsas', uf: 'MA' }],
           }),
+          'GET /api/cadastros/servicos/': {
+            status: 200,
+            dados: [{ ...COM_CLASSIFICACAO.dados[0], regra_incidencia: 'LP' }],
+          },
         }
         abrirRascunho(
           { ibs_cbs: null, ibs_cbs_nota: null, ibs_cbs_modelo: null, municipio_prestacao_nota: null, municipio_prestacao_modelo: '2101400' },
@@ -686,6 +797,100 @@ describe('Emissão guiada', () => {
           municipios,
         )
         expect(await screen.findByText(/Selecionado:/)).toHaveTextContent('Palmas/TO')
+      })
+
+      it('rascunho legado com serviço EP e município gravado mostra o do emissor desabilitado e envia vazio', async () => {
+        const BALSAS = { codigo: '2101400', nome: 'Balsas', uf: 'MA' }
+        const PALMAS = { codigo: '1721000', nome: 'Palmas', uf: 'TO' }
+        const { chamadas } = abrirRascunho(
+          {
+            ibs_cbs: null,
+            ibs_cbs_nota: null,
+            ibs_cbs_modelo: null,
+            municipio_prestacao_nota: '1721000',
+            municipio_prestacao_modelo: '1721000',
+          },
+          {
+            [`GET ${NOTAS}prontidao/`]: { status: 200, dados: { ...PRONTA.dados, municipio_prestacao_padrao: '2101400' } },
+            'GET /api/cadastros/municipios/': (chamada) => ({
+              status: 200,
+              dados: chamada.url.includes('codigo=1721000') ? [PALMAS] : [BALSAS],
+            }),
+            'GET /api/cadastros/servicos/': {
+              status: 200,
+              dados: [{ ...COM_CLASSIFICACAO.dados[0], regra_incidencia: 'EP' }],
+            },
+            [`PATCH ${NOTAS}9/`]: rascunho({
+              ibs_cbs: null,
+              ibs_cbs_nota: null,
+              ibs_cbs_modelo: null,
+              municipio_prestacao_nota: null,
+              municipio_prestacao_modelo: null,
+            }),
+          },
+        )
+
+        const campoTravado = await screen.findByLabelText('Município da prestação')
+        expect(campoTravado).toBeDisabled()
+        await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+        expect(screen.queryByText(/Palmas\/TO/)).not.toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
+        expect(chamadas.find((c) => c.caminho === `${NOTAS}previa/`).corpo.codigo_municipio_prestacao).toBe('')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+        await waitFor(() =>
+          expect(chamadas.some((c) => c.metodo === 'PATCH' && c.caminho === `${NOTAS}9/`)).toBe(true),
+        )
+        expect(
+          chamadas.find((c) => c.metodo === 'PATCH' && c.caminho === `${NOTAS}9/`).corpo.codigo_municipio_prestacao,
+        ).toBe('')
+      })
+
+      it('preserva o município da prestação do rascunho quando a lista de serviços falha ou não contém o serviço', async () => {
+        const BALSAS = { codigo: '2101400', nome: 'Balsas', uf: 'MA' }
+        const PALMAS = { codigo: '1721000', nome: 'Palmas', uf: 'TO' }
+        const { chamadas } = abrirRascunho(
+          {
+            ibs_cbs: null,
+            ibs_cbs_nota: null,
+            ibs_cbs_modelo: null,
+            municipio_prestacao_nota: '1721000',
+            municipio_prestacao_modelo: null,
+          },
+          {
+            [`GET ${NOTAS}prontidao/`]: { status: 200, dados: { ...PRONTA.dados, municipio_prestacao_padrao: '2101400' } },
+            'GET /api/cadastros/municipios/': (chamada) => ({
+              status: 200,
+              dados: chamada.url.includes('codigo=1721000') ? [PALMAS] : [BALSAS],
+            }),
+            'GET /api/cadastros/servicos/': { status: 500, dados: { detalhe: 'Falha temporária.' } },
+            [`PATCH ${NOTAS}9/`]: rascunho({
+              ibs_cbs: null,
+              ibs_cbs_nota: null,
+              ibs_cbs_modelo: null,
+              municipio_prestacao_nota: '1721000',
+              municipio_prestacao_modelo: null,
+            }),
+          },
+        )
+
+        const campoTravado = await screen.findByLabelText('Município da prestação')
+        expect(campoTravado).toBeDisabled()
+        await waitFor(() => expect(campoTravado).toHaveValue('Palmas/TO (IBGE 1721000)'))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Conferir a nota' }))
+        await screen.findByRole('region', { name: 'Conferência da nota' })
+        expect(chamadas.find((c) => c.caminho === `${NOTAS}previa/`).corpo.codigo_municipio_prestacao).toBe('1721000')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+        await waitFor(() =>
+          expect(chamadas.some((c) => c.metodo === 'PATCH' && c.caminho === `${NOTAS}9/`)).toBe(true),
+        )
+        expect(
+          chamadas.find((c) => c.metodo === 'PATCH' && c.caminho === `${NOTAS}9/`).corpo.codigo_municipio_prestacao,
+        ).toBe('1721000')
       })
 
       it('a conferência do rascunho informa qual é o rascunho (vale o que o modelo dele definia)', async () => {
@@ -785,6 +990,69 @@ describe('Emissão guiada', () => {
     expect(envio.tomador).toBe(4)
     expect(envio.servico).toBe(3)
     expect(envio.valores.servico).toBe('1500.00')
+  })
+
+  it('aplica modelo com discriminacao_servico e destinatário marcado como Não preenchendo Quem recebe o serviço', async () => {
+    const MODELO = {
+      id: 14,
+      nome: 'Com destinatário diferente',
+      ativo: true,
+      tomador: 4,
+      tomador_nome: 'TOMADOR FICTICIO LTDA',
+      servico: 3,
+      servico_nome: 'Consultoria',
+      valores: { servico: '1500.00' },
+      discriminacao_servico: 'Consultoria {competencia}',
+      informacoes_complementares: '',
+      competencia_padrao: 'mes_da_execucao',
+      ibs_cbs_indicador_operacao: null,
+      ibs_cbs_indicador_destinatario: 1,
+      codigo_municipio_prestacao: '',
+      destinatario: 5,
+    }
+    const { chamadas } = abrir(
+      '/fiscal/notas/nova',
+      rotas({
+        'GET /api/cadastros/pessoas/': {
+          status: 200,
+          dados: {
+            count: 2,
+            results: [
+              { id: 4, nome: 'TOMADOR FICTICIO LTDA', documento_formatado: '11.222.333/0002-81' },
+              { id: 5, nome: 'DESTINATARIO FICTICIO LTDA', documento_formatado: '05.423.960/0001-70' },
+            ],
+          },
+        },
+        'GET /api/cadastros/servicos/': {
+          status: 200,
+          dados: [
+            {
+              ...SERVICOS.dados[0],
+              cst_ibs_cbs: '000',
+              c_class_trib: '000001',
+              nbs: '115021000',
+              codigo_indicador_operacao: '100301',
+            },
+          ],
+        },
+        'GET /api/agendamentos/modelos/': { status: 200, dados: [MODELO] },
+        [`POST ${NOTAS}`]: { status: 201, dados: { ...AUTORIZADA, id: 21, situacao: 'rascunho' } },
+        [`GET ${NOTAS}21/`]: detalhe({ id: 21, situacao: 'rascunho', numero_nfse: '' }),
+      }),
+    )
+
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Usar modelo de NFS-e' }))
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /Com destinatário diferente/ }))
+
+    expect(screen.getByLabelText('Discriminação do serviço').value).toMatch(/^Consultoria \d{2}\/\d{4}$/)
+    expect(screen.getByLabelText('O destinatário é o próprio tomador?')).toHaveValue('1')
+    expect(await screen.findByRole('combobox', { name: 'Quem recebe o serviço' })).toHaveTextContent('DESTINATARIO FICTICIO LTDA')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST' && c.caminho === NOTAS)).toBe(true))
+    const envio = chamadas.find((c) => c.metodo === 'POST' && c.caminho === NOTAS).corpo
+    expect(envio.destinatario).toBe(5)
+    expect(envio.discriminacao_servico).toMatch(/^Consultoria \d{2}\/\d{4}$/)
   })
 
   it('pré-preenche ao abrir pela URL ?modelo= e limpa ao clicar em Limpar modelo', async () => {
@@ -892,6 +1160,64 @@ describe('Detalhe da nota', () => {
     expect(screen.queryByRole('button', { name: 'Visualizar DANFSe (rascunho)' })).not.toBeInTheDocument()
     const historico = screen.getByRole('region', { name: 'Histórico da nota' })
     expect(within(historico).getByText(/Enviando à Sefin → Autorizada/)).toBeInTheDocument()
+  })
+
+  it('rascunho permite descartar diretamente após confirmação sem exigir justificativa', async () => {
+    const { chamadas } = abrir('/fiscal/notas/9', {
+      [`GET ${NOTAS}9/`]: detalhe({
+        situacao: 'rascunho',
+        numero_nfse: '',
+        numero_dps: null,
+        chave: null,
+        acoes: { ...AUTORIZADA.acoes, editar: true, emitir: true, descartar: true, cancelar: false, substituir: false, baixar_xml: false, danfse: false, danfse_rascunho: true },
+      }),
+      'POST /api/agendamentos/rascunhos/9/descartar/': { status: 200, dados: { id: 9, situacao: 'descartada' } },
+      [`GET ${NOTAS}`]: { status: 200, dados: { count: 0, results: [] } },
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Descartar rascunho' }))
+    const modal = await screen.findByRole('dialog', { name: 'Descartar este rascunho?' })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Descartar rascunho' }))
+
+    await waitFor(() =>
+      expect(chamadas.find((c) => c.caminho === '/api/agendamentos/rascunhos/9/descartar/')?.corpo).toEqual({}),
+    )
+    expect(await screen.findByRole('heading', { name: 'Notas fiscais (NFS-e)' })).toBeInTheDocument()
+  })
+
+  it('ao editar rascunho com alterações não salvas, Descartar rascunho confirma e sai sem perguntar sobre alterações', async () => {
+    const { chamadas } = abrir('/fiscal/notas/9/editar', {
+      'GET /api/cadastros/pessoas/': {
+        status: 200,
+        dados: { count: 1, results: [{ id: 4, nome: 'TOMADOR FICTICIO LTDA', documento_formatado: '11.222.333/0002-81' }] },
+      },
+      'GET /api/cadastros/servicos/': {
+        status: 200,
+        dados: [{ id: 3, nome: 'Consultoria', descricao: 'Consultoria.', codigo_tributacao_nacional: '170101', aliquota_iss: '2.00', iss_retido: false, cst_ibs_cbs: '' }],
+      },
+      [`GET ${NOTAS}9/`]: detalhe({
+        situacao: 'rascunho',
+        numero_nfse: '',
+        numero_dps: null,
+        chave: null,
+        acoes: { ...AUTORIZADA.acoes, editar: true, emitir: true, descartar: true, cancelar: false, substituir: false, baixar_xml: false, danfse: false, danfse_rascunho: true },
+      }),
+      'POST /api/agendamentos/rascunhos/9/descartar/': { status: 200, dados: { id: 9, situacao: 'descartada' } },
+      [`GET ${NOTAS}`]: { status: 200, dados: { count: 0, results: [] } },
+    })
+
+    const discriminacao = await screen.findByLabelText('Discriminação do serviço')
+    fireEvent.change(discriminacao, { target: { value: 'Texto alterado sem salvar' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar rascunho' }))
+
+    const modal = await screen.findByRole('dialog', { name: 'Descartar este rascunho?' })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Descartar rascunho' }))
+
+    await waitFor(() =>
+      expect(chamadas.find((c) => c.caminho === '/api/agendamentos/rascunhos/9/descartar/')?.corpo).toEqual({}),
+    )
+    expect(screen.queryByRole('dialog', { name: 'Sair sem salvar?' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Notas fiscais (NFS-e)' })).toBeInTheDocument()
   })
 
   it('rascunho permite visualizar o DANFSe (rascunho) em PDF', async () => {

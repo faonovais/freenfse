@@ -252,3 +252,11 @@ export function mascararTelefone(valor) {
   if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
 }
+
+/** CNAE subclasse (7 dígitos): `0000-0/00`. */
+export function mascararCnae(valor) {
+  const d = apenasDigitos(valor, 7)
+  if (d.length <= 4) return d
+  if (d.length === 5) return `${d.slice(0, 4)}-${d.slice(4)}`
+  return `${d.slice(0, 4)}-${d.slice(4, 5)}/${d.slice(5)}`
+}

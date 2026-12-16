@@ -107,18 +107,21 @@ def pessoa_estrangeira(**extra):
 
 _OFICIAIS_PADRAO = {
     "010101": {
+        "codigo_cnae": "6201501",
         "nbs": "115021000",
         "cst_ibs_cbs": "000",
         "c_class_trib": "000001",
         "codigo_indicador_operacao": "100301",
     },
     "170101": {
+        "codigo_cnae": "7490199",
         "nbs": "106084000",
         "cst_ibs_cbs": "000",
         "c_class_trib": "000001",
         "codigo_indicador_operacao": "100301",
     },
     "171901": {
+        "codigo_cnae": "7020400",
         "nbs": "113022100",
         "cst_ibs_cbs": "000",
         "c_class_trib": "000001",
@@ -133,6 +136,7 @@ def garantir_servico_oficial(empresa=None, **campos):
     codigo = "".join(c for c in bruto if c.isdigit())
     padrao = _OFICIAIS_PADRAO.get(codigo, _OFICIAIS_PADRAO["170101"])
     chave = {
+        "codigo_cnae": campos.get("codigo_cnae", padrao["codigo_cnae"]),
         "codigo_tributacao_nacional": codigo if codigo in _OFICIAIS_PADRAO else "170101",
         "nbs": campos.get("nbs", padrao["nbs"]),
         "cst_ibs_cbs": campos.get("cst_ibs_cbs", padrao["cst_ibs_cbs"]),

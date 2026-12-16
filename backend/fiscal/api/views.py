@@ -313,12 +313,15 @@ class ServicoOficialViewSet(
         busca = self.request.query_params.get("busca", "").strip()
         if busca:
             digitos = "".join(c for c in busca if c.isdigit())
-            filtro = consulta.filter(descricao_item_lc116__icontains=busca) | consulta.filter(
-                descricao_class_trib__icontains=busca
+            filtro = (
+                consulta.filter(descricao_cnae__icontains=busca)
+                | consulta.filter(descricao_item_lc116__icontains=busca)
+                | consulta.filter(descricao_class_trib__icontains=busca)
             )
             if digitos:
                 filtro = (
                     filtro
+                    | consulta.filter(codigo_cnae__icontains=digitos)
                     | consulta.filter(codigo_tributacao_nacional__icontains=digitos)
                     | consulta.filter(nbs__icontains=digitos)
                     | consulta.filter(c_class_trib__icontains=digitos)
@@ -327,9 +330,7 @@ class ServicoOficialViewSet(
         ativo = self.request.query_params.get("ativo")
         if ativo in ("true", "false"):
             consulta = consulta.filter(ativo=(ativo == "true"))
-        return consulta.order_by(
-            "codigo_tributacao_nacional", "nbs", "c_class_trib", "codigo_indicador_operacao"
-        )
+        return consulta.order_by(*ServicoOficial.ORDENACAO)
 
     def perform_create(self, serializer):
         """Grava o serviço oficial (ou reaproveita combinação idêntica) e vincula à empresa."""
@@ -349,17 +350,26 @@ class ServicoOficialViewSet(
     def perform_update(self, serializer):
         """Atualiza o serviço oficial validando contra as tabelas oficiais."""
         instancia = serializer.instance
+        if set(serializer.validated_data) <= {"ativo"}:
+            if "ativo" in serializer.validated_data:
+                serializer.instance = servico_servicos_oficiais.alterar_ativo_servico_oficial(
+                    instancia, ativo=serializer.validated_data["ativo"]
+                )
+            return
         for campo, valor in serializer.validated_data.items():
             setattr(instancia, campo, valor)
         serializer.instance = servico_servicos_oficiais.salvar_servico_oficial(instancia)
 
     @action(detail=False, methods=["get"])
     def catalogo(self, request):
-        """Consulta itens LC 116, NBS, indicadores e classificações IBS/CBS oficiais."""
+        """Consulta CNAEs, LC 116, NBS, cIndOp, CST e cClassTrib com filtragem mútua."""
         return Response(
             servico_servicos_oficiais.consultar_catalogo_oficial(
                 codigo_nacional=request.query_params.get("codigo_nacional", ""),
                 nbs=request.query_params.get("nbs", ""),
+                codigo_indicador_operacao=request.query_params.get("codigo_indicador_operacao", ""),
+                cst_ibs_cbs=request.query_params.get("cst_ibs_cbs", ""),
                 c_class_trib=request.query_params.get("c_class_trib", ""),
+                empresa=getattr(request, "empresa", None),
             )
         )

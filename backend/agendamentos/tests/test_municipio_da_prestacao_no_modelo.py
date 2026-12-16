@@ -5,6 +5,9 @@ município do emissor **de quando o rascunho é gerado**: nada é copiado para o
 nota > modelo > emissor. A nota pode sobrescrever o do modelo e "voltar a herdar".
 """
 
+import datetime as dt
+from decimal import Decimal
+
 import pytest
 from django.utils import timezone
 from django_tenants.utils import schema_context
@@ -12,14 +15,17 @@ from django_tenants.utils import schema_context
 from agendamentos.models import ModeloNfse
 from agendamentos.services import agenda, modelos
 from agendamentos.tests.apoio import criar_agendamento, criar_modelo, criar_usuario, utc
+from cadastros.models import Servico
 from core.models import Empresa
 from core.permissoes import Perfil
 from fiscal.models import Nfse, ParametrosFiscais
+from fiscal.tests.apoio import criar_cadastros_de_teste
 
 pytestmark = pytest.mark.django_db
 MODELOS = "/api/agendamentos/modelos/"
 NOTAS = "/api/fiscal/notas/"
 EMISSOR, SAO_PAULO, PALMAS, BALSAS = "2903201", "3550308", "1721000", "2101400"
+LOCAL_DA_PRESTACAO = "030401"
 
 
 @pytest.fixture(autouse=True)
@@ -44,6 +50,25 @@ def no_esquema():
 
 def hoje():
     return timezone.localdate()
+
+
+def _servico_lp():
+    criar_cadastros_de_teste()
+    servico, _ = Servico.objects.get_or_create(
+        codigo_tributacao_nacional=LOCAL_DA_PRESTACAO,
+        codigo_tributacao_municipal="001",
+        defaults={
+            "nome": "Serviço LP no modelo",
+            "descricao": "Serviço com incidência no local da prestação.",
+            "aliquota_iss": Decimal("3.00"),
+            "vigencia_inicio": dt.date(2026, 1, 1),
+        },
+    )
+    return servico
+
+
+def _criar_modelo_lp(**campos):
+    return criar_modelo(servico=_servico_lp(), **campos)
 
 
 def gerar(modelo, responsavel):
@@ -75,7 +100,7 @@ def corpo_da_nota(nota, **extra):
 
 
 def test_modelo_sem_municipio_herda_o_do_emissor(empresa_pronta, responsavel):
-    modelo = criar_modelo()
+    modelo = _criar_modelo_lp()
 
     nota = gerar(modelo, responsavel)
 
@@ -83,7 +108,7 @@ def test_modelo_sem_municipio_herda_o_do_emissor(empresa_pronta, responsavel):
 
 
 def test_modelo_com_municipio_leva_o_dele_para_o_rascunho(empresa_pronta, responsavel):
-    modelo = criar_modelo(codigo_municipio_prestacao=SAO_PAULO)
+    modelo = _criar_modelo_lp(codigo_municipio_prestacao=SAO_PAULO)
 
     nota = gerar(modelo, responsavel)
 
@@ -93,7 +118,7 @@ def test_modelo_com_municipio_leva_o_dele_para_o_rascunho(empresa_pronta, respon
 
 
 def test_rascunho_do_agendamento_leva_o_municipio_do_modelo(empresa_pronta, responsavel):
-    modelo = criar_modelo(codigo_municipio_prestacao=PALMAS)
+    modelo = _criar_modelo_lp(codigo_municipio_prestacao=PALMAS)
     criar_agendamento(modelo, responsavel, agora=utc("2026-11-01T12:00"))
 
     agenda.despachar(utc("2026-11-05T11:01"), empresa=empresa_pronta)
@@ -108,8 +133,8 @@ def test_rascunho_do_agendamento_leva_o_municipio_do_modelo(empresa_pronta, resp
 def test_mudar_o_emissor_altera_os_rascunhos_futuros_de_quem_herda_mas_nao_o_resto(
     empresa_pronta, responsavel
 ):
-    herda = criar_modelo(nome="Herda")
-    proprio = criar_modelo(nome="Próprio", codigo_municipio_prestacao=PALMAS)
+    herda = _criar_modelo_lp(nome="Herda")
+    proprio = _criar_modelo_lp(nome="Próprio", codigo_municipio_prestacao=PALMAS)
 
     antes = gerar(herda, responsavel)
     with no_esquema():
@@ -126,7 +151,7 @@ def test_mudar_o_emissor_altera_os_rascunhos_futuros_de_quem_herda_mas_nao_o_res
 def test_rascunho_guarda_o_que_o_modelo_definia_e_mudar_o_modelo_depois_nao_o_altera(
     empresa_pronta, responsavel
 ):
-    modelo = criar_modelo(codigo_municipio_prestacao=PALMAS)
+    modelo = _criar_modelo_lp(codigo_municipio_prestacao=PALMAS)
     nota = gerar(modelo, responsavel)
 
     with no_esquema():
@@ -142,7 +167,7 @@ def test_rascunho_guarda_o_que_o_modelo_definia_e_mudar_o_modelo_depois_nao_o_al
 def test_a_nota_sobrescreve_o_municipio_do_modelo_e_volta_a_herdar(
     empresa_pronta, responsavel, emissor
 ):
-    modelo = criar_modelo(codigo_municipio_prestacao=PALMAS)
+    modelo = _criar_modelo_lp(codigo_municipio_prestacao=PALMAS)
     nota = gerar(modelo, responsavel)
     url = f"{NOTAS}{nota.pk}/"
 
@@ -161,7 +186,7 @@ def test_a_nota_sobrescreve_o_municipio_do_modelo_e_volta_a_herdar(
 def test_editar_o_rascunho_sem_mexer_no_municipio_mantem_o_que_o_modelo_definia(
     empresa_pronta, responsavel, emissor
 ):
-    modelo = criar_modelo(codigo_municipio_prestacao=PALMAS)
+    modelo = _criar_modelo_lp(codigo_municipio_prestacao=PALMAS)
     nota = gerar(modelo, responsavel)
 
     emissor.patch(
@@ -175,7 +200,7 @@ def test_editar_o_rascunho_sem_mexer_no_municipio_mantem_o_que_o_modelo_definia(
 def test_previa_do_rascunho_corrigido_mostra_o_municipio_do_modelo_como_origem(
     empresa_pronta, responsavel, emissor
 ):
-    modelo = criar_modelo(codigo_municipio_prestacao=PALMAS)
+    modelo = _criar_modelo_lp(codigo_municipio_prestacao=PALMAS)
     nota = gerar(modelo, responsavel)
 
     previa = emissor.post(f"{NOTAS}previa/", corpo_da_nota(nota, rascunho=nota.pk)).json()
@@ -188,9 +213,8 @@ def test_previa_do_rascunho_corrigido_mostra_o_municipio_do_modelo_como_origem(
 
 @pytest.fixture
 def modelo_api(empresa_pronta, emissor):
-    from fiscal.tests.apoio import criar_cadastros_de_teste
-
-    tomador, servico = criar_cadastros_de_teste()
+    tomador, _ = criar_cadastros_de_teste()
+    servico = _servico_lp()
     resposta = emissor.post(
         MODELOS,
         {
@@ -250,3 +274,65 @@ def test_api_conferir_o_modelo_mostra_a_incidencia_com_o_municipio_do_modelo(emi
 
     assert conferencia["ok"] is True
     assert conferencia["local_prestacao"] == {"codigo": SAO_PAULO, "origem": "modelo"}
+
+
+def test_api_servico_ep_ignora_e_limpa_municipio_da_prestacao(empresa_pronta, emissor):
+    with no_esquema():
+        tomador, servico_ep = criar_cadastros_de_teste()
+
+    criado = emissor.post(
+        MODELOS,
+        {
+            "nome": "Modelo EP",
+            "ativo": True,
+            "tomador": tomador.pk,
+            "servico": servico_ep.pk,
+            "valores": {"servico": "1500.00"},
+            "codigo_municipio_prestacao": SAO_PAULO,
+        },
+    )
+    assert criado.status_code == 201, criado.json()
+    assert criado.json()["codigo_municipio_prestacao"] == ""
+    assert criado.json()["local_prestacao_efetivo"] == {"codigo": EMISSOR, "origem": "emissor"}
+
+    atualizado = emissor.patch(
+        f"{MODELOS}{criado.json()['id']}/",
+        {"codigo_municipio_prestacao": PALMAS},
+    )
+    assert atualizado.status_code == 200
+    assert atualizado.json()["codigo_municipio_prestacao"] == ""
+    assert atualizado.json()["local_prestacao_efetivo"] == {"codigo": EMISSOR, "origem": "emissor"}
+
+
+def test_api_trocar_servico_de_lp_para_ep_limpa_municipio_da_prestacao(
+    empresa_pronta, emissor, modelo_api
+):
+    url = f"{MODELOS}{modelo_api['id']}/"
+    emissor.patch(url, {"codigo_municipio_prestacao": PALMAS})
+    with no_esquema():
+        _tomador, servico_ep = criar_cadastros_de_teste()
+
+    trocado = emissor.patch(url, {"servico": servico_ep.pk})
+
+    assert trocado.status_code == 200, trocado.json()
+    assert trocado.json()["codigo_municipio_prestacao"] == ""
+    assert trocado.json()["local_prestacao_efetivo"] == {"codigo": EMISSOR, "origem": "emissor"}
+    with no_esquema():
+        assert ModeloNfse.objects.get(pk=modelo_api["id"]).codigo_municipio_prestacao == ""
+
+
+def test_modelo_legado_ep_com_municipio_gravado_exibe_emissor_e_gera_rascunho_com_emissor(
+    empresa_pronta, responsavel, emissor
+):
+    with no_esquema():
+        modelo = criar_modelo(codigo_municipio_prestacao=SAO_PAULO)
+
+    obtido = emissor.get(f"{MODELOS}{modelo.pk}/")
+    assert obtido.status_code == 200
+    assert obtido.json()["codigo_municipio_prestacao"] == ""
+    assert obtido.json()["local_prestacao_efetivo"] == {"codigo": EMISSOR, "origem": "emissor"}
+
+    with no_esquema():
+        nota = gerar(modelo, responsavel)
+    assert local(nota) == {"codigo": EMISSOR, "origem": "emissor"}
+    assert nota.complementos["municipio_prestacao_modelo"] is None

@@ -42,6 +42,39 @@ def test_cria_servico_com_a_classificacao_tributaria(api_de, empresa_a):
     assert corpo["servico_oficial_id"] > 0
     assert corpo["servico_oficial_detalhes"]["nbs"] == "106084000"
     assert corpo["iss_retido"] is True and corpo["retencao_irrf"] == "1.50"
+    assert corpo["regra_incidencia"] == "EP"
+    assert corpo["regra_incidencia_descricao"] == "estabelecimento do prestador"
+
+
+def test_servico_expoe_regra_incidencia_lp_na_api(api_de, empresa_a):
+    oficial_lp = ServicoOficial(
+        codigo_cnae="6810202",
+        codigo_tributacao_nacional="030401",
+        nbs="110011210",
+        cst_ibs_cbs="200",
+        c_class_trib="200027",
+        codigo_indicador_operacao="020401",
+    )
+    oficial_lp.full_clean()
+    oficial_lp.save()
+    empresa_a.servicos_oficiais.add(oficial_lp)
+    resposta = api_de(empresa_a).post(
+        URL,
+        servico_json(
+            nome="Locação de dutos",
+            servico_oficial_id=oficial_lp.pk,
+            codigo_tributacao_nacional="030401",
+            nbs="110011210",
+            cst_ibs_cbs="200",
+            c_class_trib="200027",
+            codigo_indicador_operacao="020401",
+        ),
+    )
+
+    assert resposta.status_code == 201, resposta.json()
+    corpo = resposta.json()
+    assert corpo["regra_incidencia"] == "LP"
+    assert corpo["regra_incidencia_descricao"] == "local da prestação"
 
 
 @pytest.mark.parametrize(
@@ -251,6 +284,7 @@ def test_oficiais_disponiveis_lista_apenas_vinculados_ativos(api_de, empresa_a, 
     oficial_a = garantir_servico_oficial(empresa_a, codigo_tributacao_nacional="010101")
     garantir_servico_oficial(empresa_b, codigo_tributacao_nacional="170101")
     inativo = ServicoOficial(
+        codigo_cnae="7490199",
         codigo_tributacao_nacional="170101",
         nbs="110014000",
         cst_ibs_cbs="000",

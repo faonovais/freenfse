@@ -88,7 +88,7 @@ describe('acesso à aplicação', () => {
     const links = Array.from(menu.querySelectorAll('a')).map((item) => item.textContent)
     expect(links.indexOf('Rascunhos')).toBe(links.indexOf('Emissão') + 1)
     expect(links.indexOf('Download em lote')).toBe(links.indexOf('Histórico de execuções') + 1)
-    expect(links.indexOf('Empresas')).toBe(links.indexOf('Serviços') + 1)
+    expect(links.indexOf('Empresas')).toBe(links.indexOf('Linhas de serviço') + 1)
     expect(links.indexOf('Geral')).toBe(links.indexOf('Vínculos') + 1)
     expect(links.indexOf('Fiscal')).toBe(links.indexOf('Geral') + 1)
     expect(links.indexOf('Segurança')).toBe(links.indexOf('Fiscal') + 1)
@@ -349,7 +349,7 @@ describe('layout e empresa ativa por aba', () => {
     const consulta = { ...EMPRESA_B, permissoes: ['nfse.consultar'] }
     montarApp({ rotasApi: rotasAutenticado({ eu: respostaEu({ empresas: [admin, consulta] }) }) })
     const menu = await screen.findByRole('navigation', { name: 'Menu principal' })
-    for (const nome of ['Pessoas', 'Serviços', 'Geral', 'Fiscal']) {
+    for (const nome of ['Pessoas', 'Linhas de serviço', 'Geral', 'Fiscal']) {
       expect(within(menu).getByRole('link', { name: nome })).toBeInTheDocument()
     }
 

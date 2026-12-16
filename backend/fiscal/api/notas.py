@@ -166,6 +166,7 @@ class NfseDetalheSerializer(NfseListaSerializer):
             "danfse": situacao
             in (Nfse.Situacao.AUTORIZADA, Nfse.Situacao.CANCELADA, Nfse.Situacao.SUBSTITUIDA),
             "danfse_rascunho": situacao in (Nfse.Situacao.RASCUNHO, Nfse.Situacao.REJEITADA),
+            "descartar": situacao == Nfse.Situacao.RASCUNHO and "nfse.emitir" in permissoes,
         }
 
 
@@ -176,6 +177,7 @@ class EntradaDeNota(serializers.Serializer):
     servico = serializers.IntegerField()
     competencia = serializers.DateField()
     valores = serializers.DictField()
+    discriminacao_servico = serializers.CharField(required=False, allow_blank=True, max_length=2000)
     informacoes_complementares = serializers.CharField(
         required=False, allow_blank=True, max_length=2000
     )

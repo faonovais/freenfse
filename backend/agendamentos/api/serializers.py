@@ -36,6 +36,7 @@ class ModeloEntrada(serializers.Serializer):
     servico = serializers.IntegerField(required=False, allow_null=True)
     valores = serializers.DictField(required=False)
     informacoes_complementares = serializers.CharField(required=False, allow_blank=True)
+    discriminacao_servico = serializers.CharField(required=False, allow_blank=True)
     percentual_total_tributos_simples = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
@@ -91,6 +92,10 @@ def aplicar_modelo(modelo, dados):
             if dados[campo] and objeto is None:
                 erros[campo] = f"{rotulo} não encontrado."
             setattr(modelo, campo, objeto)
+    if modelo.servico_id and not local_prestacao.permite_municipio_prestacao(
+        modelo.servico.codigo_tributacao_nacional
+    ):
+        modelo.codigo_municipio_prestacao = ""
     if "valores" in dados:
         modelo.valores = {
             campo: (
@@ -100,7 +105,11 @@ def aplicar_modelo(modelo, dados):
             if campo in dados["valores"]
         }
     complementos = dict(modelo.complementos or {})
-    for campo in ("informacoes_complementares", "percentual_total_tributos_simples"):
+    for campo in (
+        "informacoes_complementares",
+        "discriminacao_servico",
+        "percentual_total_tributos_simples",
+    ):
         if campo in dados:
             complementos[campo] = dados[campo]
     modelo.complementos = complementos
@@ -140,9 +149,13 @@ def ibs_cbs_saida(modelo):
 def local_prestacao_saida(modelo):
     """Município da prestação do modelo para a tela: o que ele define e o que valeria hoje."""
     parametros = ParametrosFiscais.obter()
-    codigo, origem = local_prestacao.resolver(None, modelo.codigo_municipio_prestacao, parametros)
+    permite_lp = not modelo.servico_id or local_prestacao.permite_municipio_prestacao(
+        modelo.servico.codigo_tributacao_nacional
+    )
+    codigo_modelo = modelo.codigo_municipio_prestacao if permite_lp else ""
+    codigo, origem = local_prestacao.resolver(None, codigo_modelo, parametros)
     return {
-        "codigo_municipio_prestacao": modelo.codigo_municipio_prestacao,
+        "codigo_municipio_prestacao": codigo_modelo,
         "local_prestacao_efetivo": {"codigo": codigo, "origem": origem},
     }
 
@@ -163,6 +176,7 @@ def modelo_saida(modelo, *, problemas=None, em_uso=0):
         "valores": modelo.valores or {},
         "tem_valor": modelos.tem_valor(modelo),
         "informacoes_complementares": complementos.get("informacoes_complementares", ""),
+        "discriminacao_servico": complementos.get("discriminacao_servico", ""),
         "percentual_total_tributos_simples": complementos.get("percentual_total_tributos_simples"),
         "competencia_padrao": modelo.competencia_padrao,
         **ibs_cbs_saida(modelo),

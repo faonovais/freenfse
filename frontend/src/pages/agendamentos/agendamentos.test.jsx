@@ -222,8 +222,9 @@ describe('Formulário do modelo', () => {
 
     fireEvent.change(await screen.findByLabelText('Nome do modelo'), { target: { value: 'Mensalidade' } })
     await escolher('Tomador', 'TOMADOR FICTICIO')
-    await escolher('Serviço', 'Consultoria')
+    await escolher('Linha de serviço', 'Consultoria')
     fireEvent.change(screen.getByLabelText('Valor do serviço (R$)'), { target: { value: '1500.00' } })
+    fireEvent.click(screen.getByRole('button', { name: /Texto complementar e e-mail/ }))
     fireEvent.change(screen.getByLabelText('Informações complementares na nota'), { target: { value: 'Mês {competencia}' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
 
@@ -237,6 +238,30 @@ describe('Formulário do modelo', () => {
     }) // prettier-ignore
   })
 
+  it('organiza os atributos em 4 seções colapsáveis, remove "opcional" e envia discriminação do serviço', async () => {
+    const { chamadas } = abrir('/agendamentos/modelos/novo', {
+      [`POST ${B}/modelos/`]: { status: 201, dados: MODELO },
+      [`GET ${B}/modelos/`]: { status: 200, dados: [MODELO] },
+    })
+
+    const nomeInput = await screen.findByLabelText('Nome do modelo')
+    expect(screen.getByRole('button', { name: 'Geral' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Valores' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Fiscal e local da prestação' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Texto complementar e e-mail' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(/opcional/i)).not.toBeInTheDocument()
+
+    fireEvent.change(nomeInput, { target: { value: 'Mensalidade detalhada' } })
+    fireEvent.change(screen.getByLabelText('Discriminação do serviço'), { target: { value: 'Assessoria ' } })
+    fireEvent.click(within(screen.getByRole('list', { name: 'Variáveis da discriminação do serviço' })).getByRole('button', { name: '{competencia}' }))
+    await escolher('Tomador', 'TOMADOR FICTICIO')
+    await escolher('Linha de serviço', 'Consultoria')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
+
+    await waitFor(() => expect(corpoDe(chamadas, 'POST', `${B}/modelos/`)).toBeDefined())
+    expect(corpoDe(chamadas, 'POST', `${B}/modelos/`).discriminacao_servico).toBe('Assessoria {competencia}')
+  })
+
   it('cria um modelo sem valor informado enviando servico nulo', async () => {
     const { chamadas } = abrir('/agendamentos/modelos/novo', {
       [`POST ${B}/modelos/`]: { status: 201, dados: { ...MODELO, valores: {}, tem_valor: false } },
@@ -245,7 +270,7 @@ describe('Formulário do modelo', () => {
 
     fireEvent.change(await screen.findByLabelText('Nome do modelo'), { target: { value: 'Consultoria sob demanda' } })
     await escolher('Tomador', 'TOMADOR FICTICIO')
-    await escolher('Serviço', 'Consultoria')
+    await escolher('Linha de serviço', 'Consultoria')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
 
     expect(await screen.findByRole('heading', { name: 'Modelos de NFS-e' })).toBeInTheDocument()
@@ -271,6 +296,7 @@ describe('Formulário do modelo', () => {
     it('sem escolher ninguém, envia destinatario nulo e explica que a nota escolhe', async () => {
       const { chamadas } = abrirModelo()
       await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
 
       expect(screen.getByText(/Em branco, cada nota escolhe o seu/)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Limpar o destinatário' })).not.toBeInTheDocument()
@@ -280,6 +306,7 @@ describe('Formulário do modelo', () => {
     it('escolher a pessoa envia o id dela', async () => {
       const { chamadas } = abrirModelo()
       await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
 
       await escolher(ROTULO, 'TOMADOR FICTICIO')
 
@@ -289,6 +316,7 @@ describe('Formulário do modelo', () => {
     it('o modelo com destinatário reabre preenchido e dá para limpar', async () => {
       const { chamadas } = abrirModelo({ ...MODELO, destinatario: 4, destinatario_nome: 'TOMADOR FICTICIO LTDA' })
       await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
 
       fireEvent.click(await screen.findByRole('button', { name: 'Limpar o destinatário' }))
 
@@ -306,6 +334,7 @@ describe('Formulário do modelo', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
 
       expect(await screen.findByText('Escolha um destinatário ativo do cadastro de pessoas.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Fiscal e local da prestação' })).toHaveAttribute('aria-expanded', 'true')
     })
   })
 
@@ -316,6 +345,7 @@ describe('Formulário do modelo', () => {
       [`GET ${B}/modelos/`]: { status: 200, dados: [] },
     })
     await screen.findByLabelText('Nome do modelo')
+    fireEvent.click(screen.getByRole('button', { name: 'Texto complementar e e-mail' }))
 
     fireEvent.change(screen.getByLabelText('Anexar o PDF'), { target: { value: 'nao' } })
     fireEvent.change(screen.getByLabelText('Enviar automaticamente ao autorizar'), { target: { value: 'sim' } })
@@ -405,14 +435,17 @@ describe('Formulário do modelo', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Conferir como ficaria hoje' }))
 
     const previa = await screen.findByRole('region', { name: 'Como ficaria o rascunho' })
-    expect(within(previa).getByText(/Opcional — informado ao criar a nota fiscal/)).toBeInTheDocument()
+    expect(within(previa).getByText(/Definido ao criar a nota fiscal/)).toBeInTheDocument()
   })
 
   it('insere a variável escolhida no texto da nota', async () => {
     abrir('/agendamentos/modelos/novo')
+    fireEvent.click(await screen.findByRole('button', { name: 'Texto complementar e e-mail' }))
     const texto = await screen.findByLabelText('Informações complementares na nota')
 
-    fireEvent.click(await screen.findByRole('button', { name: '{ano}' }))
+    fireEvent.click(
+      within(screen.getByRole('list', { name: 'Variáveis das informações complementares' })).getByRole('button', { name: '{ano}' }),
+    )
 
     expect(texto.value).toContain('{ano}')
   })
@@ -439,6 +472,7 @@ describe('Formulário do modelo', () => {
     it('mostra o que o modelo herda e não envia valor nenhum se nada for mudado', async () => {
       const { chamadas } = abrirModelo()
       await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
 
       expect(screen.getByText('Vazio: herda o do serviço.')).toBeInTheDocument()
       expect(await screen.findByRole('option', { name: 'Herdar da empresa (hoje: sim)' })).toBeInTheDocument()
@@ -452,6 +486,7 @@ describe('Formulário do modelo', () => {
 
     it('o modelo novo também mostra o que herda', async () => {
       abrir('/agendamentos/modelos/novo')
+      fireEvent.click(await screen.findByRole('button', { name: 'Fiscal e local da prestação' }))
 
       expect(await screen.findByText('Vazio: herda o do serviço.')).toBeInTheDocument()
       expect(await screen.findByRole('option', { name: 'Herdar da empresa (hoje: sim)' })).toBeInTheDocument()
@@ -460,6 +495,7 @@ describe('Formulário do modelo', () => {
     it('sobrescreve campo a campo', async () => {
       const { chamadas } = abrirModelo()
       await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
 
       fireEvent.change(screen.getByLabelText('Ajustar o indicador da operação (cIndOp)'), { target: { value: '050101' } })
       fireEvent.change(screen.getByLabelText('O destinatário é o próprio tomador?'), { target: { value: '1' } })
@@ -471,6 +507,8 @@ describe('Formulário do modelo', () => {
 
     it('o modelo com valor próprio reabre preenchido e dá para voltar a herdar tudo', async () => {
       const { chamadas } = abrirModelo(MODELO_COM_IBS_PROPRIO)
+      await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
       expect(await screen.findByLabelText('Ajustar o indicador da operação (cIndOp)')).toHaveValue('020202')
       expect(screen.getByLabelText('O destinatário é o próprio tomador?')).toHaveValue('1')
 
@@ -484,6 +522,8 @@ describe('Formulário do modelo', () => {
 
     it('voltar a herdar um campo só (esvaziar) mantém o outro', async () => {
       const { chamadas } = abrirModelo(MODELO_COM_IBS_PROPRIO)
+      await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
       fireEvent.change(await screen.findByLabelText('Ajustar o indicador da operação (cIndOp)'), { target: { value: '' } })
 
       expect(await salvar(chamadas)).toMatchObject({
@@ -495,6 +535,8 @@ describe('Formulário do modelo', () => {
       abrirModelo(MODELO, {
         [`PATCH ${B}/modelos/1/`]: { status: 400, dados: { ibs_cbs_indicador_operacao: 'O indicador da operação tem 6 dígitos.' } },
       })
+      await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
       fireEvent.change(await screen.findByLabelText('Ajustar o indicador da operação (cIndOp)'), { target: { value: '12' } })
 
       fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
@@ -544,6 +586,8 @@ describe('Formulário do modelo', () => {
 
     it('quem só consulta vê os campos bloqueados e sem o atalho de voltar a herdar', async () => {
       abrirModelo(MODELO_COM_IBS_PROPRIO, {}, SO_CONSULTA)
+      await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
 
       expect(await screen.findByLabelText('Ajustar o indicador da operação (cIndOp)')).toBeDisabled()
       expect(screen.queryByRole('button', { name: 'Voltar a herdar do serviço e da empresa' })).not.toBeInTheDocument()
@@ -564,6 +608,7 @@ describe('Formulário do modelo', () => {
         [`GET ${B}/modelos/1/`]: { status: 200, dados: modelo },
         [`PATCH ${B}/modelos/1/`]: { status: 200, dados: modelo },
         [`GET ${B}/modelos/`]: { status: 200, dados: [] },
+        'GET /api/cadastros/servicos/': { status: 200, dados: [{ ...SERVICOS[0], regra_incidencia: 'LP' }] },
         ...MUNICIPIOS,
         ...extras,
       })
@@ -576,6 +621,7 @@ describe('Formulário do modelo', () => {
     it('mostra o padrão e não envia município nenhum se nada for mudado', async () => {
       const { chamadas } = abrirModelo()
       await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
 
       expect(await screen.findByText(/Em branco, vale o município do emissor/)).toBeInTheDocument()
       expect(await screen.findByText('Balsas/MA')).toBeInTheDocument()
@@ -587,6 +633,7 @@ describe('Formulário do modelo', () => {
     it('sobrescreve com outro município e envia o código', async () => {
       const { chamadas } = abrirModelo()
       await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
 
       fireEvent.change(screen.getByRole('combobox', { name: 'Município da prestação' }), { target: { value: 'pal' } })
       fireEvent.mouseDown(await screen.findByRole('option', { name: /Palmas\/TO/ }))
@@ -598,11 +645,80 @@ describe('Formulário do modelo', () => {
       const { chamadas } = abrirModelo({
         ...MODELO, codigo_municipio_prestacao: '1721000', local_prestacao_efetivo: { codigo: '1721000', origem: 'modelo' },
       }) // prettier-ignore
+      await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
       expect(await screen.findByText(/Selecionado:/)).toHaveTextContent('Palmas/TO')
 
       fireEvent.click(screen.getByRole('button', { name: 'Voltar ao padrão' }))
 
       expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '' })
+    })
+
+    it('em serviço EP exibe o município padrão desabilitado e limpa o município ao trocar de LP para EP', async () => {
+      const { chamadas } = abrirModelo(
+        { ...MODELO, codigo_municipio_prestacao: '1721000' },
+        {
+          'GET /api/cadastros/servicos/': {
+            status: 200,
+            dados: [
+              { ...SERVICOS[0], id: 3, nome: 'Serviço LP', regra_incidencia: 'LP' },
+              { ...SERVICOS[0], id: 4, nome: 'Serviço EP', regra_incidencia: 'EP' },
+            ],
+          },
+        },
+      )
+      await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
+      expect(await screen.findByText(/Selecionado:/)).toHaveTextContent('Palmas/TO')
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Linha de serviço' }))
+      fireEvent.mouseDown(await screen.findByRole('option', { name: /Serviço EP/ }))
+
+      const campoTravado = screen.getByLabelText('Município da prestação')
+      expect(campoTravado).toBeDisabled()
+      await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+
+      expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '' })
+    })
+
+    it('modelo legado com serviço EP e município gravado mostra o do emissor desabilitado e salva vazio', async () => {
+      const { chamadas } = abrirModelo(
+        { ...MODELO, codigo_municipio_prestacao: '1721000' },
+        {
+          'GET /api/cadastros/servicos/': {
+            status: 200,
+            dados: [{ ...SERVICOS[0], id: 3, nome: 'Serviço EP', regra_incidencia: 'EP' }],
+          },
+        },
+      )
+      await screen.findByLabelText('Nome do modelo')
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
+
+      const campoTravado = await screen.findByLabelText('Município da prestação')
+      expect(campoTravado).toBeDisabled()
+      await waitFor(() => expect(campoTravado).toHaveValue('Balsas/MA (IBGE 2101400)'))
+
+      expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '' })
+    })
+
+    it('preserva o município da prestação ao editar modelo cujo serviço não está na lista de ativos', async () => {
+      const { chamadas } = abrirModelo(
+        { ...MODELO, codigo_municipio_prestacao: '1721000' },
+        {
+          'GET /api/cadastros/servicos/': {
+            status: 200,
+            dados: [{ ...SERVICOS[0], id: 99, nome: 'Outro serviço', regra_incidencia: 'EP' }],
+          },
+        },
+      )
+      fireEvent.change(await screen.findByLabelText('Nome do modelo'), { target: { value: 'Mensalidade ajustada' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Fiscal e local da prestação' }))
+
+      const campoTravado = await screen.findByLabelText('Município da prestação')
+      expect(campoTravado).toBeDisabled()
+      await waitFor(() => expect(campoTravado).toHaveValue('Palmas/TO (IBGE 1721000)'))
+
+      expect(await salvar(chamadas)).toMatchObject({ codigo_municipio_prestacao: '1721000' })
     })
 
     it('mostra o erro do município ao lado do campo', async () => {
@@ -614,6 +730,7 @@ describe('Formulário do modelo', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Salvar modelo' }))
 
       expect(await screen.findByText('Município com o código IBGE 9999999 não encontrado.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Fiscal e local da prestação' })).toHaveAttribute('aria-expanded', 'true')
       expect(chamadas.some((c) => c.metodo === 'PATCH')).toBe(true)
     })
 
@@ -970,15 +1087,14 @@ describe('Rascunhos', () => {
     expect(screen.getByRole('button', { name: 'Aprovar selecionados (1)' })).toBeEnabled()
   })
 
-  it('descarta com motivo: o servidor exige o motivo e depois a lista é atualizada', async () => {
+  it('descarta após confirmar no diálogo, sem exigir justificativa', async () => {
     let descartado = false
     const { chamadas } = abrir('/agendamentos/rascunhos', {
       [`GET ${B}/rascunhos/`]: () => ({
         status: 200,
         dados: descartado ? { total: 2, itens: ITENS.itens.slice(1) } : ITENS,
       }),
-      [`POST ${B}/rascunhos/40/descartar/`]: (chamada) => {
-        if (!chamada.corpo.motivo.trim()) return { status: 400, dados: { motivo: 'Explique por que o rascunho será descartado.' } }
+      [`POST ${B}/rascunhos/40/descartar/`]: () => {
         descartado = true
         return { status: 200, dados: { id: 40, situacao: 'descartada' } }
       },
@@ -986,14 +1102,15 @@ describe('Rascunhos', () => {
 
     const linha = (await screen.findAllByRole('listitem'))[0]
     fireEvent.click(within(linha).getByRole('button', { name: 'Descartar' }))
-    const formulario = await screen.findByRole('form', { name: 'Descartar rascunho' })
-    fireEvent.click(within(formulario).getByRole('button', { name: 'Descartar rascunho' }))
-    expect(await within(formulario).findByText('Explique por que o rascunho será descartado.')).toBeInTheDocument()
-    fireEvent.change(within(formulario).getByLabelText('Por que este rascunho será descartado?'), { target: { value: 'Contrato encerrado' } })
-    fireEvent.click(within(formulario).getByRole('button', { name: 'Descartar rascunho' }))
+    const modal = await screen.findByRole('dialog', { name: 'Descartar este rascunho?' })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Voltar' }))
+    expect(chamadas.some((c) => c.caminho === `${B}/rascunhos/40/descartar/`)).toBe(false)
+
+    fireEvent.click(within((await screen.findAllByRole('listitem'))[0]).getByRole('button', { name: 'Descartar' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Descartar este rascunho?' })).getByRole('button', { name: 'Descartar rascunho' }))
 
     await waitFor(() => expect(screen.queryByText('TOMADOR UM')).not.toBeInTheDocument())
-    expect(chamadas.filter((c) => c.caminho === `${B}/rascunhos/40/descartar/`).at(-1).corpo).toEqual({ motivo: 'Contrato encerrado' })
+    expect(chamadas.find((c) => c.caminho === `${B}/rascunhos/40/descartar/`).corpo).toEqual({})
   })
 
   it('sem nfse.emitir, vê os rascunhos mas não aprova, edita nem descarta', async () => {

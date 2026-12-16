@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { modelos as apiModelos } from '../../api/agendamentos.js'
+import { modelos as apiModelos, rascunhos } from '../../api/agendamentos.js'
 import { pessoas as apiPessoas, servicos as apiServicos } from '../../api/cadastros.js'
 import { notas } from '../../api/fiscal.js'
 import Aviso from '../../components/Aviso.jsx'
@@ -37,6 +37,7 @@ const vazio = () => ({
   tomador: null,
   servico: null,
   competencia: primeiroDiaDoMes(),
+  discriminacao: '',
   valor: '',
   desconto_incondicionado: '',
   desconto_condicionado: '',
@@ -57,6 +58,7 @@ function formularioDe(nota) {
     tomador: nota.tomador_id ?? null,
     servico: nota.servico_id ?? null,
     competencia: nota.competencia,
+    discriminacao: nota.servico?.descricao ?? '',
     valor: formatarDecimalParaEntrada(valores.servico ?? ''),
     desconto_incondicionado: formatarDecimalParaEntrada(valores.desconto_incondicionado ?? ''),
     desconto_condicionado: formatarDecimalParaEntrada(valores.desconto_condicionado ?? ''),
@@ -70,8 +72,7 @@ function formularioDe(nota) {
       complementos.ibs_cbs_nota?.indicador_destinatario == null ? '' : String(complementos.ibs_cbs_nota.indicador_destinatario),
     // Idem: só o município que a PRÓPRIA nota informou volta preenchido.
     municipio_prestacao: complementos.municipio_prestacao_nota ?? '',
-    // Só o destinatário que a PRÓPRIA nota escolheu volta; o do modelo aparece como padrão.
-    destinatario: complementos.destinatario_nota ?? null,
+    destinatario: complementos.destinatario_nota ?? complementos.destinatario?.pessoa ?? complementos.destinatario_modelo ?? null,
   }
 }
 
@@ -85,7 +86,7 @@ function ibsCbsDe(f) {
 }
 
 /** Corpo da API: campos numéricos vazios vão como nulos. */
-function corpoDe(f, modeloId = null) {
+function corpoDe(f, modeloId = null, indDestEfetivo = 0, limparMunicipioPrestacao = false) {
   const numero = (valor) => {
     const limpo = desmascararDecimal(valor)
     return limpo === '' ? null : limpo
@@ -95,6 +96,7 @@ function corpoDe(f, modeloId = null) {
     tomador: f.tomador,
     servico: f.servico,
     competencia: f.competencia,
+    discriminacao_servico: f.discriminacao,
     valores: {
       servico: desmascararDecimal(f.valor),
       desconto_incondicionado: numero(f.desconto_incondicionado),
@@ -105,8 +107,8 @@ function corpoDe(f, modeloId = null) {
     informacoes_complementares: f.informacoes,
     percentual_total_tributos_simples: numero(f.percentual_simples),
     ibs_cbs: ibsCbsDe(f),
-    codigo_municipio_prestacao: f.municipio_prestacao,
-    destinatario: f.destinatario,
+    codigo_municipio_prestacao: limparMunicipioPrestacao ? '' : f.municipio_prestacao,
+    destinatario: indDestEfetivo === 1 ? f.destinatario : null,
   }
 }
 
@@ -173,7 +175,7 @@ function Previa({ previa, ambiente, leiauteDescricao }) {
         <Linha rotulo="Tomador">
           {previa.tomador.nome} ({previa.tomador.documento || previa.tomador.nif || 'sem documento'})
         </Linha>
-        <Linha rotulo="Serviço">
+        <Linha rotulo="Linha de serviço">
           {previa.servico.nome} · código {previa.servico.codigo_tributacao_nacional}
         </Linha>
         <Linha rotulo="Descrição na nota">{previa.servico.descricao}</Linha>
@@ -238,6 +240,9 @@ function formularioDoModelo(modelo) {
     tomador: modelo.tomador ?? null,
     servico: modelo.servico ?? null,
     competencia,
+    discriminacao: modelo.discriminacao_servico
+      ? renderizarTextoModelo(modelo.discriminacao_servico, { competencia, dataExecucao: dataHojeIso() })
+      : '',
     valor: formatarDecimalParaEntrada(valores.servico ?? ''),
     desconto_incondicionado: formatarDecimalParaEntrada(valores.desconto_incondicionado ?? ''),
     desconto_condicionado: formatarDecimalParaEntrada(valores.desconto_condicionado ?? ''),
@@ -249,9 +254,9 @@ function formularioDoModelo(modelo) {
     }),
     percentual_simples: formatarDecimalParaEntrada(modelo.percentual_total_tributos_simples ?? ''),
     indicador_operacao: '',
-    indicador_destinatario: '',
+    indicador_destinatario: modelo.ibs_cbs_indicador_destinatario == null && modelo.destinatario != null ? '1' : '',
     municipio_prestacao: '',
-    destinatario: null,
+    destinatario: modelo.destinatario ?? null,
   }
 }
 
@@ -279,7 +284,9 @@ export default function NotaForm() {
   const [concluido, setConcluido] = useState(false)
   const [destino, setDestino] = useState(null)
   const [carregandoNota, setCarregandoNota] = useState(Boolean(id))
+  const [situacaoNota, setSituacaoNota] = useState(null)
   const servicoBaseDoModeloRef = useRef(null)
+  const discriminacaoPendenteModeloRef = useRef(null)
   const aplicouModeloUrlRef = useRef(false)
   const servicosRef = useRef(servicos)
   const competenciaAtualRef = useRef(f.competencia)
@@ -321,6 +328,13 @@ export default function NotaForm() {
     const preenchido = formularioDoModelo(modelo)
     if (preenchido.competencia === competenciaAtualRef.current && servicosRef.current.length > 0) {
       preenchido.servico = servicoVigentePara(servicosRef.current, modelo.servico, modelo.servico_nome)
+      if (!preenchido.discriminacao) {
+        const encontrado = servicosRef.current.find((s) => s.id === preenchido.servico)
+        preenchido.discriminacao = encontrado?.descricao ?? ''
+      }
+      discriminacaoPendenteModeloRef.current = null
+    } else {
+      discriminacaoPendenteModeloRef.current = !preenchido.discriminacao ? { marcarInicial } : null
     }
     servicoBaseDoModeloRef.current = modelo.servico ? { id: modelo.servico, nome: modelo.servico_nome } : null
     setPadroesDoModelo({
@@ -339,6 +353,7 @@ export default function NotaForm() {
 
   function limparModelo() {
     servicoBaseDoModeloRef.current = null
+    discriminacaoPendenteModeloRef.current = null
     setModeloId(null)
     setPadroesDoModelo(null)
     setMunicipioDoModelo('')
@@ -382,6 +397,7 @@ export default function NotaForm() {
       if (!ativo) return
       if (r.ok) {
         const preenchido = formularioDe(r.dados)
+        setSituacaoNota(r.dados.situacao ?? null)
         setPadroesDoModelo(r.dados.complementos?.ibs_cbs_modelo ?? null)
         setMunicipioDoModelo(r.dados.complementos?.municipio_prestacao_modelo ?? '')
         setDestinatarioDoModelo(r.dados.complementos?.destinatario_modelo ?? null)
@@ -405,11 +421,28 @@ export default function NotaForm() {
       const lista = r.dados.results ?? r.dados
       setServicos(lista)
       const base = servicoBaseDoModeloRef.current
+      const pendenciaDesc = discriminacaoPendenteModeloRef.current
       if (base) {
+        discriminacaoPendenteModeloRef.current = null
+        const servicoResolvido = servicoVigentePara(lista, base.id, base.nome)
+        const descResolvida = lista.find((s) => s.id === servicoResolvido)?.descricao ?? ''
         setF((atual) => {
           const resolvido = servicoVigentePara(lista, atual.servico, base.nome)
-          return resolvido === atual.servico ? atual : { ...atual, servico: resolvido }
+          const servicoEncontrado = lista.find((s) => s.id === resolvido)
+          let proximo = resolvido === atual.servico ? atual : { ...atual, servico: resolvido }
+          if (servicoEncontrado && servicoEncontrado.regra_incidencia !== 'LP' && proximo.municipio_prestacao) {
+            proximo = { ...proximo, municipio_prestacao: '' }
+          }
+          if (pendenciaDesc && !proximo.discriminacao && descResolvida) {
+            return { ...proximo, discriminacao: descResolvida }
+          }
+          return proximo
         })
+        if (pendenciaDesc?.marcarInicial && descResolvida) {
+          setInicial((atual) =>
+            atual.discriminacao ? atual : { ...atual, servico: servicoResolvido, discriminacao: descResolvida },
+          )
+        }
       }
     })
     return () => {
@@ -421,13 +454,14 @@ export default function NotaForm() {
   // do serviço; o destinatário, do modelo ou da empresa.
   const empresaIbs = prontidao?.ibs_cbs
   const doModelo = padroesDoModelo ?? {}
-  const origemDoDestinatario = doModelo.indicador_destinatario != null ? 'modelo' : 'empresa'
-  const destinatarioHerdado = doModelo.indicador_destinatario ?? empresaIbs?.indicador_destinatario ?? 0
+  const indModelo = doModelo.indicador_destinatario ?? (destinatarioDoModelo ? 1 : null)
+  const destinatarioHerdado = indModelo ?? empresaIbs?.indicador_destinatario ?? 0
 
   const servicoEscolhido = useMemo(() => servicos.find((s) => s.id === f.servico), [servicos, f.servico])
+  const permiteEditarMunicipioPrestacao = servicoEscolhido?.regra_incidencia === 'LP'
+  const servicoConhecidoNaoLp = Boolean(servicoEscolhido && servicoEscolhido.regra_incidencia !== 'LP')
   // O destinatário só é pedido quando ele é outra pessoa: indDest = 1, escolhido aqui ou herdado.
   const indDestEfetivo = f.indicador_destinatario !== '' ? Number(f.indicador_destinatario) : destinatarioHerdado
-  const destinatarioPadrao = pessoas.find((p) => p.id === destinatarioDoModelo)
   const indicadorHerdado = doModelo.codigo_indicador_operacao || servicoEscolhido?.codigo_indicador_operacao || ''
   const origemDoIndicador = doModelo.codigo_indicador_operacao ? 'do modelo' : 'do serviço'
   const mudar = (campo) => (evento) => {
@@ -436,14 +470,25 @@ export default function NotaForm() {
   }
   const escolher = (campo) => (valor) => {
     setPrevia(null)
-    setF((atual) => ({ ...atual, [campo]: valor }))
+    setF((atual) => {
+      const proximo = { ...atual, [campo]: valor }
+      if (campo === 'servico') {
+        const selecionado = servicos.find((s) => s.id === valor)
+        proximo.discriminacao = selecionado?.descricao ?? ''
+        if (!valor || (selecionado && selecionado.regra_incidencia !== 'LP')) proximo.municipio_prestacao = ''
+      }
+      return proximo
+    })
   }
 
   async function consultarDoFormulario(acao) {
     setOcupado(true)
     setErros({})
     setErroGeral('')
-    const corpo = { ...corpoDe(f, !id ? modeloId : null), rascunho: id ? Number(id) : null }
+    const corpo = {
+      ...corpoDe(f, !id ? modeloId : null, indDestEfetivo, servicoConhecidoNaoLp),
+      rascunho: id ? Number(id) : null,
+    }
     const resposta = await acao(corpo)
     setOcupado(false)
     if (!resposta.ok) {
@@ -471,7 +516,7 @@ export default function NotaForm() {
 
   /** Grava (cria ou corrige) o rascunho e devolve o id, ou `null` com o erro na tela. */
   async function gravar() {
-    const corpo = corpoDe(f, !id ? modeloId : null)
+    const corpo = corpoDe(f, !id ? modeloId : null, indDestEfetivo, servicoConhecidoNaoLp)
     const resposta = id ? await notas.alterar(id, corpo) : await notas.criar(corpo)
     if (!resposta.ok) {
       setErros(errosPorCampo(resposta))
@@ -500,6 +545,28 @@ export default function NotaForm() {
       setConcluido(true)
       setDestino(`/fiscal/notas/${notaId}`)
     }
+  }
+
+  async function descartarRascunho() {
+    const seguir = await confirmar({
+      titulo: 'Descartar este rascunho?',
+      mensagem: 'O rascunho será descartado definitivamente e não poderá mais ser editado ou emitido.',
+      textoConfirmar: 'Descartar rascunho',
+      textoCancelar: 'Voltar',
+      variante: 'perigo',
+    })
+    if (!seguir) return
+    setOcupado(true)
+    setErros({})
+    setErroGeral('')
+    const resposta = await rascunhos.descartar(id)
+    setOcupado(false)
+    if (!resposta.ok) {
+      setErroGeral(mensagemErro(resposta))
+      return
+    }
+    setConcluido(true)
+    setDestino('/fiscal/notas')
   }
 
   async function emitir() {
@@ -531,7 +598,7 @@ export default function NotaForm() {
 
   const podeEmitir = Boolean(prontidao?.pronta)
   return (
-    <div>
+    <div className="max-w-4xl">
       <h1 className="text-xl text-gray-900 dark:text-gray-100">{id ? 'Corrigir nota' : 'Nova nota'}</h1>
       {prontidao && (
         <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -542,10 +609,15 @@ export default function NotaForm() {
         <BloqueiosDeEmissao prontidao={prontidao} />
       </div>
 
-      <form onSubmit={conferir} aria-label="Dados da nota" className="mt-4 space-y-4 rounded border border-gray-200 p-4 dark:border-gray-800">
+      <form
+        onSubmit={conferir}
+        noValidate
+        aria-label="Dados da nota"
+        className="mt-4 space-y-4 rounded border border-gray-200 p-4 dark:border-gray-800"
+      >
         {!id && (temPermissao('agendamento.consultar') || modelosDisponiveis.length > 0) && (
           <fieldset className="space-y-2 rounded border border-gray-200 p-3 dark:border-gray-800">
-            <legend className="px-1 text-sm font-medium">Modelo de NFS-e (opcional)</legend>
+            <legend className="px-1 text-sm font-medium">Modelo de NFS-e</legend>
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-60 flex-1">
                 <SelectBusca
@@ -578,13 +650,14 @@ export default function NotaForm() {
           <legend className="text-sm">1. Quem contratou o serviço</legend>
           <SelectBusca
             rotulo="Tomador"
+            obrigatorio
             opcoes={pessoas.map((p) => ({ valor: p.id, rotulo: p.nome, detalhe: p.documento_formatado }))}
             valor={f.tomador}
             aoMudar={escolher('tomador')}
             placeholder="Busque pelo nome ou documento"
             vazio="Nenhuma pessoa encontrada. Cadastre em Cadastros › Pessoas."
+            erro={erros.tomador}
           />
-          {erros.tomador && <p className="text-xs text-estado-erro">{erros.tomador}</p>}
         </fieldset>
 
         <fieldset className="space-y-3">
@@ -595,36 +668,64 @@ export default function NotaForm() {
               serviços disponíveis.
             </BotaoAjuda>
           </legend>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 sm:grid-cols-[13rem_minmax(0,1fr)]">
             <Campo
               rotulo="Competência"
               type="date"
               required
+              className="min-h-10"
               value={f.competencia}
               onChange={mudar('competencia')}
               erro={erros.competencia}
               dica="Mês em que o serviço foi prestado."
             />
+            <SelectBusca
+              rotulo="Linha de serviço"
+              obrigatorio
+              opcoes={servicos.map((s) => ({ valor: s.id, rotulo: s.nome, detalhe: s.codigo_tributacao_nacional }))}
+              valor={f.servico}
+              aoMudar={escolher('servico')}
+              placeholder="Escolha a linha de serviço"
+              vazio="Nenhuma linha de serviço vigente nesta competência."
+              erro={erros.servico}
+            />
+          </div>
+          <div className="text-sm">
             <div>
-              <SelectBusca
-                rotulo="Serviço"
-                opcoes={servicos.map((s) => ({ valor: s.id, rotulo: s.nome, detalhe: s.codigo_tributacao_nacional }))}
-                valor={f.servico}
-                aoMudar={escolher('servico')}
-                placeholder="Escolha o serviço"
-                vazio="Nenhum serviço vigente nesta competência."
-              />
-              {erros.servico && <p className="mt-1 text-xs text-estado-erro">{erros.servico}</p>}
+              <label htmlFor="nota-discriminacao">Discriminação do serviço</label>
+              <span aria-hidden="true" className="ml-0.5 text-estado-erro">
+                *
+              </span>
             </div>
+            <textarea
+              id="nota-discriminacao"
+              className="campo mt-1"
+              rows={3}
+              maxLength={2000}
+              required
+              value={f.discriminacao}
+              onChange={mudar('discriminacao')}
+              aria-invalid={erros.discriminacao_servico ? 'true' : undefined}
+            />
+            {erros.discriminacao_servico && <p className="mt-1 text-xs text-estado-erro">{erros.discriminacao_servico}</p>}
           </div>
           <SeletorMunicipio
             rotulo="Município da prestação"
-            valor={f.municipio_prestacao}
+            valor={servicoConhecidoNaoLp ? '' : f.municipio_prestacao}
             aoMudar={escolher('municipio_prestacao')}
+            desabilitado={!permiteEditarMunicipioPrestacao}
             erro={erros.codigo_municipio_prestacao}
-            padrao={municipioDoModelo || prontidao?.municipio_prestacao_padrao || null}
-            textoDoPadrao={municipioDoModelo ? 'Em branco, vale o do modelo' : 'Em branco, vale o município do emissor'}
-            dica="Onde o serviço foi prestado. Só muda a alíquota do ISS nos serviços cujo ISSQN é devido no local da prestação."
+            padrao={
+              servicoConhecidoNaoLp
+                ? prontidao?.municipio_prestacao_padrao || null
+                : municipioDoModelo || prontidao?.municipio_prestacao_padrao || null
+            }
+            textoDoPadrao={
+              !servicoConhecidoNaoLp && municipioDoModelo
+                ? 'Em branco, vale o do modelo'
+                : 'Em branco, vale o município do emissor'
+            }
+            dica="Onde o serviço foi prestado. Editável apenas quando o ISSQN incide no local da prestação (LP)."
           />
         </fieldset>
 
@@ -678,7 +779,7 @@ export default function NotaForm() {
         </fieldset>
 
         <fieldset className="space-y-3">
-          <legend className="text-sm">4. Informações opcionais</legend>
+          <legend className="text-sm">4. Informações complementares e fiscais</legend>
           <div className="text-sm">
             <label htmlFor="nota-informacoes">Informações complementares na nota</label>
             <textarea
@@ -690,14 +791,16 @@ export default function NotaForm() {
               onChange={mudar('informacoes')}
             />
           </div>
-          <CampoDecimal
-            tipo="percentual"
-            rotulo="Percentual aproximado de tributos — Simples Nacional (%)"
-            value={f.percentual_simples}
-            aoMudar={escolher('percentual_simples')}
-            erro={erros.percentual_total_tributos_simples}
-            dica="Só para ME/EPP optante pelo Simples. Em branco, a nota segue sem essa informação."
-          />
+          <div className="sm:max-w-xs">
+            <CampoDecimal
+              tipo="percentual"
+              rotulo="Percentual aproximado de tributos — Simples Nacional (%)"
+              value={f.percentual_simples}
+              aoMudar={escolher('percentual_simples')}
+              erro={erros.percentual_total_tributos_simples}
+              dica="Só para ME/EPP optante pelo Simples. Em branco, a nota segue sem essa informação."
+            />
+          </div>
           {servicoEscolhido?.c_class_trib && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo
@@ -718,36 +821,33 @@ export default function NotaForm() {
               />
               <CampoSelecao
                 rotulo="O destinatário é o próprio tomador?"
-                vazio={`Herdar (${origemDoDestinatario === 'modelo' ? 'do modelo' : 'da empresa'}: ${destinatarioHerdado === 0 ? 'sim' : 'não'})`}
                 opcoes={[
                   { valor: '0', rotulo: 'Sim' },
                   { valor: '1', rotulo: 'Não' },
                 ]}
-                value={f.indicador_destinatario}
-                onChange={mudar('indicador_destinatario')}
+                value={String(indDestEfetivo)}
+                onChange={(evento) => {
+                  const valor = evento.target.value
+                  setPrevia(null)
+                  setF((atual) => ({
+                    ...atual,
+                    indicador_destinatario: valor,
+                    destinatario: valor === '0' ? null : (atual.destinatario ?? (destinatarioDoModelo || null)),
+                  }))
+                }}
               />
               {indDestEfetivo === 1 && (
                 <div className="space-y-1 sm:col-span-2">
                   <SelectBusca
-                    rotulo="Destinatário"
+                    rotulo="Quem recebe o serviço"
+                    obrigatorio
                     opcoes={pessoas.map((p) => ({ valor: p.id, rotulo: p.nome, detalhe: p.documento_formatado }))}
                     valor={f.destinatario}
                     aoMudar={escolher('destinatario')}
-                    placeholder="Quem recebe o serviço (busque pelo nome ou documento)"
+                    placeholder="Busque pelo nome ou documento"
                     vazio="Nenhuma pessoa encontrada. Cadastre em Cadastros › Pessoas."
+                    erro={erros.destinatario}
                   />
-                  {erros.destinatario && <p className="text-xs text-estado-erro">{erros.destinatario}</p>}
-                  <p className="text-xs text-gray-600 dark:text-gray-400">
-                    Obrigatório quando o destinatário é outra pessoa.
-                    {!f.destinatario && destinatarioDoModelo
-                      ? ` Em branco, vale o do modelo${destinatarioPadrao ? `: ${destinatarioPadrao.nome}` : ''}.`
-                      : ''}
-                  </p>
-                  {f.destinatario && (
-                    <button type="button" className="botao-leve text-xs" onClick={() => escolher('destinatario')(null)}>
-                      {destinatarioDoModelo ? 'Voltar ao destinatário do modelo' : 'Limpar o destinatário'}
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -765,6 +865,11 @@ export default function NotaForm() {
           <button type="button" className="botao-leve" disabled={ocupado} onClick={salvarRascunho}>
             Salvar rascunho
           </button>
+          {id && situacaoNota === 'rascunho' && temPermissao('nfse.emitir') && (
+            <button type="button" className="botao-perigo" disabled={ocupado} onClick={descartarRascunho}>
+              Descartar rascunho
+            </button>
+          )}
         </div>
       </form>
 

@@ -686,12 +686,18 @@ def test_servico_oficial_crud_e_catalogo(api_de, api_do_master, empresa_a, empre
     catalogo = consulta_api.get(f"{rota}catalogo/?codigo_nacional=010101&nbs=115021000")
     assert catalogo.status_code == 200
     dados_catalogo = catalogo.json()
+    assert any(c["codigo"] == "6201501" for c in dados_catalogo["cnaes"])
     assert any(i["codigo"] == "010101" for i in dados_catalogo["itens_lc116"])
     assert any(n["nbs"] == "115021000" for n in dados_catalogo["nbs_opcoes"])
     assert any(ind["codigo"] == DO_SERVICO for ind in dados_catalogo["indicadores"])
-    assert any(c["codigo"] == EXIGE for c in dados_catalogo["classificacoes"])
+    assert any(c["codigo"] == "000" and c["sugerido_no_anexo_viii"] for c in dados_catalogo["csts"])
+    assert any(
+        c["codigo"] == EXIGE and c["sugerida_no_anexo_viii"]
+        for c in dados_catalogo["classificacoes"]
+    )
 
     corpo = {
+        "codigo_cnae": "6201-5/01",
         "codigo_tributacao_nacional": "01.01.01",
         "nbs": "1.1502.10.00",
         "cst_ibs_cbs": "000",
@@ -701,6 +707,9 @@ def test_servico_oficial_crud_e_catalogo(api_de, api_do_master, empresa_a, empre
     assert consulta_api.post(rota, corpo).status_code == 403
     criado_a = editor_a.post(rota, corpo)
     assert criado_a.status_code == 201, criado_a.json()
+    assert criado_a.json()["codigo_cnae"] == "6201501"
+    assert criado_a.json()["cnae_formatado"] == "6201-5/01"
+    assert criado_a.json()["descricao_cnae"]
     assert criado_a.json()["nbs"] == "115021000"
     assert "onerosas" in criado_a.json()["local_fornecimento"]
     assert "01.01.01" in criado_a.json()["descricao_item_lc116"]
@@ -711,6 +720,38 @@ def test_servico_oficial_crud_e_catalogo(api_de, api_do_master, empresa_a, empre
     assert criado_b.json()["id"] == criado_a.json()["id"]
     assert editor_a.post(rota, corpo).status_code == 400
 
+    # Mesmo serviço oficial com CNAE diferente cria registro distinto.
+    outro_cnae = editor_a.post(rota, {**corpo, "codigo_cnae": "6202-3/00"})
+    assert outro_cnae.status_code == 201, outro_cnae.json()
+    assert outro_cnae.json()["id"] != criado_a.json()["id"]
+
+
+def test_catalogo_servico_oficial_filtra_combinacoes_mutuamente(api_de, empresa_a):
+    rota = "/api/fiscal/servicos-oficiais/catalogo/"
+    api = api_de(empresa_a, Perfil.CONSULTA)
+
+    # Sem filtros, traz todas as opções válidas (não truncadas) para os seletores.
+    completo = api.get(rota).json()
+    assert len(completo["itens_lc116"]) > 300
+    assert len(completo["nbs_opcoes"]) > 500
+    assert len(completo["indicadores"]) >= 20
+    assert len(completo["csts"]) == 12
+    assert len(completo["classificacoes"]) >= 70
+
+    # Escolhendo cIndOp 020101 restringe LC 116 e NBS (inclusive respeitando E0902 no 99.03).
+    por_indop = api.get(f"{rota}?codigo_indicador_operacao=020101").json()
+    codigos_lc116 = {i["codigo"] for i in por_indop["itens_lc116"]}
+    assert "990301" in codigos_lc116
+    assert "010101" not in codigos_lc116
+    assert 0 < len(por_indop["nbs_opcoes"]) < len(completo["nbs_opcoes"])
+
+    # Escolhendo cClassTrib restringe o CST possível; escolhendo CST restringe as classificações.
+    por_class = api.get(f"{rota}?c_class_trib=221001").json()
+    assert [c["codigo"] for c in por_class["csts"]] == ["221"]
+
+    por_cst = api.get(f"{rota}?cst_ibs_cbs=221").json()
+    assert [c["codigo"] for c in por_cst["classificacoes"]] == ["221001"]
+
 
 @pytest.mark.parametrize("indicador", ["12345", "1234567"])
 def test_servico_recusa_cindop_com_formato_errado(api_servicos, indicador):
@@ -718,6 +759,7 @@ def test_servico_recusa_cindop_com_formato_errado(api_servicos, indicador):
     resposta = api_servicos.post(
         rota,
         {
+            "codigo_cnae": "6201501",
             "codigo_tributacao_nacional": "01.01.01",
             "nbs": "1.1502.10.00",
             "cst_ibs_cbs": "000",
@@ -754,6 +796,7 @@ def test_servico_recusa_cclasstrib_que_nao_comeca_pelo_cst(api_servicos):
     resposta = api_servicos.post(
         rota,
         {
+            "codigo_cnae": "6201501",
             "codigo_tributacao_nacional": "01.01.01",
             "nbs": "1.1502.10.00",
             "cst_ibs_cbs": "200",
@@ -764,6 +807,24 @@ def test_servico_recusa_cclasstrib_que_nao_comeca_pelo_cst(api_servicos):
 
     assert resposta.status_code == 400
     assert "E0959" in resposta.json()["c_class_trib"][0]
+
+
+def test_servico_oficial_recusa_cnae_invalido_ou_inexistente(api_servicos):
+    rota = "/api/fiscal/servicos-oficiais/"
+    base = {
+        "codigo_tributacao_nacional": "01.01.01",
+        "nbs": "1.1502.10.00",
+        "cst_ibs_cbs": "000",
+        "c_class_trib": EXIGE,
+        "codigo_indicador_operacao": DO_SERVICO,
+    }
+    curto = api_servicos.post(rota, {**base, "codigo_cnae": "6201"})
+    assert curto.status_code == 400
+    assert "7 dígitos" in curto.json()["codigo_cnae"][0]
+
+    inexistente = api_servicos.post(rota, {**base, "codigo_cnae": "9999999"})
+    assert inexistente.status_code == 400
+    assert "não consta da tabela oficial" in inexistente.json()["codigo_cnae"][0]
 
 
 def test_referencias_sugerem_o_cindop_do_anexo_viii_e_dizem_se_a_classificacao_exige(api_servicos):

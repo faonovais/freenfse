@@ -6,7 +6,7 @@ import Aviso from '../../components/Aviso.jsx'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useConfirmacao } from '../../contexts/ConfirmacaoContext.jsx'
 import { abrirPdfBlob } from '../../utils/arquivo.js'
-import { errosPorCampo, mensagemErro } from '../../utils/erros.js'
+import { mensagemErro } from '../../utils/erros.js'
 import { formatarData, formatarDataHora } from '../../utils/formatar.js'
 import { dinheiro, rotuloDaSituacao } from '../fiscal/situacoes.js'
 import { Selo } from './Modelos.jsx'
@@ -71,9 +71,6 @@ export default function Rascunhos() {
   const [situacoes, setSituacoes] = useState({})
   const [aprovando, setAprovando] = useState(false)
   const [aviso, setAviso] = useState('')
-  const [descartando, setDescartando] = useState(null)
-  const [motivo, setMotivo] = useState('')
-  const [erroMotivo, setErroMotivo] = useState('')
   const [abrindoDanfse, setAbrindoDanfse] = useState(null)
 
   async function abrirDanfse(notaId) {
@@ -147,17 +144,22 @@ export default function Rascunhos() {
     await carregar()
   }
 
-  async function descartar(evento) {
-    evento.preventDefault()
-    setErroMotivo('')
-    const resposta = await api.descartar(descartando, motivo)
+  async function descartar(rascunhoId) {
+    const seguir = await confirmar({
+      titulo: 'Descartar este rascunho?',
+      mensagem: 'O rascunho será descartado definitivamente e não poderá mais ser editado ou emitido.',
+      textoConfirmar: 'Descartar rascunho',
+      textoCancelar: 'Voltar',
+      variante: 'perigo',
+    })
+    if (!seguir) return
+    setAviso('')
+    const resposta = await api.descartar(rascunhoId)
     if (!resposta.ok) {
-      setErroMotivo(errosPorCampo(resposta).motivo ?? mensagemErro(resposta))
+      setAviso(mensagemErro(resposta))
       return
     }
-    setDescartando(null)
-    setMotivo('')
-    setSelecionados((atual) => atual.filter((i) => i !== descartando))
+    setSelecionados((atual) => atual.filter((i) => i !== rascunhoId))
     await carregar()
   }
 
@@ -244,35 +246,13 @@ export default function Rascunhos() {
                         <button type="button" className="botao-leve" disabled={aprovando} onClick={() => aprovar([r.id])}>
                           Aprovar
                         </button>
-                        <button type="button" className="botao-leve" onClick={() => { setDescartando(r.id); setMotivo(''); setErroMotivo('') }}>
+                        <button type="button" className="botao-leve" onClick={() => descartar(r.id)}>
                           Descartar
                         </button>
                       </>
                     )}
                   </div>
                 </div>
-                {descartando === r.id && (
-                  <form onSubmit={descartar} aria-label="Descartar rascunho" className="mt-3 space-y-2 border-t border-gray-200 pt-3 dark:border-gray-800">
-                    <label htmlFor={`motivo-${r.id}`}>Por que este rascunho será descartado?</label>
-                    <textarea
-                      id={`motivo-${r.id}`}
-                      className="campo"
-                      rows={2}
-                      value={motivo}
-                      onChange={(e) => setMotivo(e.target.value)}
-                      aria-invalid={erroMotivo ? 'true' : undefined}
-                    />
-                    {erroMotivo && <p className="text-xs text-estado-erro">{erroMotivo}</p>}
-                    <div className="flex gap-2">
-                      <button type="submit" className="botao-perigo">
-                        Descartar rascunho
-                      </button>
-                      <button type="button" className="botao-leve" onClick={() => setDescartando(null)}>
-                        Voltar
-                      </button>
-                    </div>
-                  </form>
-                )}
               </li>
             ))}
           </ul>

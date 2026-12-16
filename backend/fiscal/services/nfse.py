@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from cadastros.models import Pessoa, Servico
 from fiscal.models import Nfse, ParametrosFiscais
-from fiscal.referencias import classificacao, incidencia, indop
+from fiscal.referencias import classificacao, indop
 from fiscal.services import (
     aliquota_nota,
     calculo,
@@ -472,17 +472,35 @@ def preparar(dados, *, hoje=None):
             "Este serviço tem retenção de PIS/COFINS, que o sistema ainda não envia na nota. "
             "Remova a retenção no cadastro do serviço ou emita esta nota pelo emissor oficial."
         )
-    prestacao_nota = local_prestacao.normalizar(dados.get("codigo_municipio_prestacao"))
-    prestacao_modelo = local_prestacao.normalizar(dados.get("codigo_municipio_prestacao_modelo"))
-    for codigo in (prestacao_nota, prestacao_modelo):
-        if codigo and (erro := local_prestacao.erro_do_codigo(codigo)):
-            erros["codigo_municipio_prestacao"] = erro
+    permite_lp = servico is not None and local_prestacao.permite_municipio_prestacao(
+        servico.codigo_tributacao_nacional
+    )
+    prestacao_nota_bruta = local_prestacao.normalizar(dados.get("codigo_municipio_prestacao"))
+    prestacao_modelo_bruta = local_prestacao.normalizar(
+        dados.get("codigo_municipio_prestacao_modelo")
+    )
+    if servico is None or permite_lp:
+        prestacao_nota = prestacao_nota_bruta
+        prestacao_modelo = prestacao_modelo_bruta
+        for codigo in (prestacao_nota, prestacao_modelo):
+            if codigo and (erro := local_prestacao.erro_do_codigo(codigo)):
+                erros["codigo_municipio_prestacao"] = erro
+    else:
+        prestacao_nota = None
+        prestacao_modelo = None
+    discriminacao = dados.get("discriminacao_servico")
+    if discriminacao is not None:
+        discriminacao = str(discriminacao).strip()
+        if not discriminacao:
+            erros["discriminacao_servico"] = "Informe a discriminação do serviço."
     if erros:
         raise ErroDeNota(erros)
 
     entrada = dados.get("valores") or {}
     valores = {campo: entrada.get(campo) for campo in CAMPOS_DE_VALORES}
     copia_servico = snapshot_servico(servico)
+    if discriminacao:
+        copia_servico["descricao"] = discriminacao
     try:
         totais = calculo.calcular(valores, copia_servico)
     except calculo.ErroDeValores as erro:
@@ -544,14 +562,15 @@ def preparar(dados, *, hoje=None):
 
     if competencia.replace(day=1) != hoje.replace(day=1):
         avisos.append("A competência é de outro mês. Confira se é isso mesmo.")
+    prestacao_informada = prestacao_nota_bruta or prestacao_modelo_bruta
     if (
-        codigo_prestacao
-        and codigo_prestacao != parametros.codigo_municipio_emissor
-        and aliquota["regra_incidencia"] != incidencia.LP
+        not permite_lp
+        and prestacao_informada
+        and prestacao_informada != parametros.codigo_municipio_emissor
     ):
         avisos.append(
-            "O município da prestação é diferente do município do emissor. Para este serviço o "
-            "ISSQN não é devido no local da prestação, então isso só consta da nota."
+            "O município da prestação só se aplica a serviços com incidência no local da "
+            "prestação (LP); foi usado o município do emissor."
         )
 
     return Preparo(

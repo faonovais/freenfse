@@ -17,6 +17,7 @@ import re
 from django.core.exceptions import ValidationError
 
 from core.services import municipios
+from fiscal.referencias import incidencia
 
 ORIGEM_NOTA, ORIGEM_MODELO, ORIGEM_EMISSOR = "nota", "modelo", "emissor"
 ROTULO_DA_ORIGEM = {
@@ -41,6 +42,11 @@ def erro_do_codigo(valor):
     return None
 
 
+def permite_municipio_prestacao(codigo_tributacao_nacional):
+    """Indica se o serviço tem incidência do ISSQN no local da prestação (LP)."""
+    return incidencia.regra_de_incidencia(codigo_tributacao_nacional) == incidencia.LP
+
+
 def resolver(nota, modelo, parametros):
     """`(código, origem)` do município da prestação: nota > modelo > emissor.
 
@@ -58,9 +64,12 @@ def resolver(nota, modelo, parametros):
 def da_nota(nfse, parametros):
     """O município da prestação de uma nota já gravada, a partir do que ela guarda.
 
-    Rascunhos anteriores a esta correção não guardam nada e caem no município do emissor, o que
-    a DPS sempre informou.
+    Para serviços cuja incidência não é LP (inclusive rascunhos legados), sempre usa o município
+    do emissor. Rascunhos anteriores sem o campo também caem no município do emissor.
     """
+    codigo_servico = (nfse.servico or {}).get("codigo_tributacao_nacional")
+    if not permite_municipio_prestacao(codigo_servico):
+        return resolver(None, None, parametros)
     complementos = nfse.complementos or {}
     return resolver(
         complementos.get("municipio_prestacao_nota"),

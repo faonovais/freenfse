@@ -82,4 +82,21 @@ describe('SelectMultiBusca', () => {
 
     expect(screen.getByText('Nenhum resultado')).toBeInTheDocument()
   })
+
+  it('mostra asterisco obrigatório sem alterar o nome acessível e exibe erro', () => {
+    render(
+      <SelectMultiBusca
+        rotulo="CNAEs"
+        obrigatorio
+        opcoes={OPCOES}
+        valores={[]}
+        aoMudar={() => {}}
+        erro="Informe ao menos um CNAE."
+      />,
+    )
+
+    expect(screen.getByRole('combobox', { name: 'CNAEs' })).toBeInTheDocument()
+    expect(screen.getByText('*')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('Informe ao menos um CNAE.')).toBeInTheDocument()
+  })
 })

@@ -123,12 +123,17 @@ class CertificadoSerializer(serializers.ModelSerializer):
 
 
 class ServicoOficialSerializer(serializers.ModelSerializer):
-    """Serviço oficial (LC 116 + NBS + IBS/CBS) validado nas referências oficiais."""
+    """Serviço oficial (CNAE + LC 116 + NBS + IBS/CBS) validado nas referências oficiais."""
+
+    cnae_formatado = serializers.CharField(read_only=True)
 
     class Meta:
         model = ServicoOficial
         fields = [
             "id",
+            "codigo_cnae",
+            "cnae_formatado",
+            "descricao_cnae",
             "codigo_tributacao_nacional",
             "descricao_item_lc116",
             "nbs",
@@ -142,6 +147,8 @@ class ServicoOficialSerializer(serializers.ModelSerializer):
             "atualizado_em",
         ]
         read_only_fields = [
+            "cnae_formatado",
+            "descricao_cnae",
             "descricao_item_lc116",
             "descricao_class_trib",
             "local_fornecimento",
@@ -150,6 +157,7 @@ class ServicoOficialSerializer(serializers.ModelSerializer):
         ]
         validators = []
         extra_kwargs = {
+            "codigo_cnae": {"max_length": 12},
             "codigo_tributacao_nacional": {"max_length": 12},
             "nbs": {"max_length": 15},
             "cst_ibs_cbs": {"max_length": 5},
@@ -160,7 +168,10 @@ class ServicoOficialSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         """Normaliza os códigos e valida contra as tabelas oficiais e duplicidade."""
         self._existente = None
+        if self.instance is not None and set(attrs) <= {"ativo"}:
+            return attrs
         campos = (
+            "codigo_cnae",
             "codigo_tributacao_nacional",
             "nbs",
             "cst_ibs_cbs",
@@ -183,6 +194,8 @@ class ServicoOficialSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(erro.message_dict) from None
 
         for campo in (
+            "codigo_cnae",
+            "descricao_cnae",
             "codigo_tributacao_nacional",
             "descricao_item_lc116",
             "nbs",
@@ -195,6 +208,7 @@ class ServicoOficialSerializer(serializers.ModelSerializer):
             attrs[campo] = getattr(candidato, campo)
 
         existente = ServicoOficial.objects.filter(
+            codigo_cnae=candidato.codigo_cnae,
             codigo_tributacao_nacional=candidato.codigo_tributacao_nacional,
             nbs=candidato.nbs,
             cst_ibs_cbs=candidato.cst_ibs_cbs,

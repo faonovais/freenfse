@@ -803,6 +803,21 @@ def _nome_municipio_pessoa(pessoa):
     return " / ".join(p for p in partes if p) or pessoa.get("pais") or ""
 
 
+def _cep_formatado(cep):
+    digitos = "".join(c for c in (cep or "") if c.isdigit())
+    return f"{digitos[:5]}-{digitos[5:]}" if len(digitos) == 8 else digitos
+
+
+def _endereco_empresa(empresa):
+    partes = [
+        getattr(empresa, "logradouro", ""),
+        getattr(empresa, "numero", ""),
+        getattr(empresa, "complemento", ""),
+        getattr(empresa, "bairro", ""),
+    ]
+    return ", ".join(str(p).strip() for p in partes if p)
+
+
 def gerar_danfse_rascunho(empresa, *, nfse=None, preparo=None, comprimir=True):
     """Gera o PDF do DANFSe para prévia ou rascunho com marca d'água, sem chamar a Sefin."""
     if (nfse is None) == (preparo is None):
@@ -868,7 +883,17 @@ def gerar_danfse_rascunho(empresa, *, nfse=None, preparo=None, comprimir=True):
             "prestador": {
                 "nome": empresa.razao_social,
                 "cnpj": empresa.cnpj,
-                "codigo_municipio": parametros.codigo_municipio_emissor,
+                "inscricao_municipal": getattr(empresa, "inscricao_municipal", "") or "",
+                "telefone": getattr(empresa, "telefone", "") or "",
+                "endereco": _endereco_empresa(empresa),
+                "codigo_municipio": " / ".join(
+                    p
+                    for p in (
+                        parametros.codigo_municipio_emissor,
+                        _cep_formatado(getattr(empresa, "cep", "")),
+                    )
+                    if p
+                ),
                 "opcao_simples": parametros.opcao_simples,
                 "regime_apuracao_simples": parametros.regime_apuracao_simples,
                 "regime_especial": parametros.regime_especial,

@@ -16,7 +16,14 @@ export default function Campo({ rotulo, erro, dica, prefixo, sufixo, inputRef, c
   )
   return (
     <div className="text-sm">
-      <label htmlFor={id}>{rotulo}</label>
+      <div>
+        <label htmlFor={id}>{rotulo}</label>
+        {propriedades.required && (
+          <span aria-hidden="true" className="ml-0.5 text-estado-erro">
+            *
+          </span>
+        )}
+      </div>
       {prefixo || sufixo ? (
         <div className="mt-1 flex items-center gap-1.5">
           {prefixo && (

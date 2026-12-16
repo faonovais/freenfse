@@ -29,6 +29,7 @@ from fiscal.services.nfse import ErroDeNota
 CAMPOS_QUE_AFETAM_A_GERACAO = {
     "ativo", "tomador", "servico", "destinatario", "valores", "competencia_padrao",
     "informacoes_complementares", "percentual_total_tributos_simples",
+    "codigo_municipio_prestacao",
 }  # fmt: skip
 LIMITE_DAS_LISTAS = 200
 PREVIA_PADRAO = 5
@@ -120,6 +121,7 @@ class ModeloViewSet(viewsets.GenericViewSet):
                 "totais": None if sem_valor else preparo.totais,
                 "avisos": preparo.avisos,
                 "informacoes_complementares": preparo.complementos["informacoes_complementares"],
+                "discriminacao_servico": preparo.servico.get("descricao", ""),
                 # O IBS/CBS como iria na DPS, com a origem de cada campo (nota, modelo ou empresa).
                 "ibs_cbs": preparo.ibs_cbs_dps,
                 # O município da prestação (cLocPrestacao) e de onde ele veio.
@@ -409,7 +411,7 @@ class EntradaDeAprovacao(serializers.Serializer):
 class EntradaDeDescarte(serializers.Serializer):
     """Corpo do descarte."""
 
-    motivo = serializers.CharField(allow_blank=True)
+    motivo = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 def _origem_do_rascunho(nfse):
